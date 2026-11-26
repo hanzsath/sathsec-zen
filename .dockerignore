@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+!.env.example
+infra/secrets
+backups
+node_modules
+**/node_modules
+**/dist
+coverage
+.vite
+*.log

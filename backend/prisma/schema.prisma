@@ -1,0 +1,320 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum TaskStatus {
+  PENDING
+  COMPLETED
+  MISSED
+  CANCELLED
+}
+
+enum RoutineExceptionKind {
+  SKIP
+  RESCHEDULE
+}
+
+enum RoutineOccurrenceStatus {
+  PENDING
+  COMPLETED
+  MISSED
+  SKIPPED
+}
+
+enum SleepQuality {
+  POOR
+  FAIR
+  GOOD
+  GREAT
+}
+
+enum NotificationType {
+  UPCOMING_ACTIVITY
+  TASK_DEADLINE
+  OVERDUE_TASK
+  WATER_REMINDER
+  BEDTIME_REMINDER
+  DAILY_SUMMARY
+}
+
+model Account {
+  id           String       @id @default(uuid()) @db.Uuid
+  singletonKey Int          @unique @default(1) @map("singleton_key")
+  username     String       @unique @db.VarChar(80)
+  displayName  String       @map("display_name") @db.VarChar(120)
+  passwordHash String       @map("password_hash") @db.VarChar(255)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  settings     AppSettings?
+  sessions     Session[]
+  categories   Category[]
+  tasks        Task[]
+  routines     Routine[]
+  waterEntries WaterEntry[]
+  waterGoals   WaterGoalHistory[]
+  sleepEntries SleepEntry[]
+  sleepGoals   SleepGoalHistory[]
+  notifications Notification[]
+  notificationPreferences NotificationPreference[]
+  securityEvents SecurityEvent[]
+
+  @@map("accounts")
+}
+
+model Session {
+  id          String    @id @default(uuid()) @db.Uuid
+  accountId   String    @map("account_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash") @db.Char(64)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt  DateTime? @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  userAgent   String?   @map("user_agent") @db.VarChar(500)
+  account     Account   @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([accountId, expiresAt, revokedAt])
+  @@map("sessions")
+}
+
+model AppSettings {
+  id                     String   @id @default(uuid()) @db.Uuid
+  accountId              String   @unique @map("account_id") @db.Uuid
+  timezone               String   @default("Asia/Colombo") @db.VarChar(80)
+  dateFormat             String   @default("YYYY-MM-DD") @map("date_format") @db.VarChar(32)
+  timeFormat             String   @default("24h") @map("time_format") @db.VarChar(8)
+  weekStartsOn            Int      @default(1) @map("week_starts_on") @db.SmallInt
+  accentColor             String   @default("#A78BFA") @map("accent_color") @db.Char(7)
+  sidebarCollapsed        Boolean  @default(false) @map("sidebar_collapsed")
+  reducedMotion           Boolean  @default(false) @map("reduced_motion")
+  defaultWaterGoalMl      Int      @default(2000) @map("default_water_goal_ml")
+  waterQuickAddMl         Int[]    @default([150, 250, 500]) @map("water_quick_add_ml")
+  defaultSleepGoalMinutes Int      @default(480) @map("default_sleep_goal_minutes")
+  preferredBedtime        DateTime? @map("preferred_bedtime") @db.Time(0)
+  preferredWakeTime       DateTime? @map("preferred_wake_time") @db.Time(0)
+  timetableReminderMinutes Int?    @map("timetable_reminder_minutes")
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  account                 Account  @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@map("app_settings")
+}
+
+model Category {
+  id        String   @id @default(uuid()) @db.Uuid
+  accountId String   @map("account_id") @db.Uuid
+  name      String   @db.VarChar(80)
+  color     String?  @db.Char(7)
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  tasks     Task[]
+  routineVersions RoutineVersion[]
+
+  @@unique([accountId, name])
+  @@index([accountId, active, sortOrder])
+  @@map("categories")
+}
+
+model Task {
+  id          String       @id @default(uuid()) @db.Uuid
+  accountId   String       @map("account_id") @db.Uuid
+  categoryId  String?      @map("category_id") @db.Uuid
+  title       String       @db.VarChar(240)
+  description String?
+  priority    TaskPriority @default(MEDIUM)
+  status      TaskStatus   @default(PENDING)
+  scheduledDate DateTime?  @map("scheduled_date") @db.Date
+  deadline    DateTime?   @db.Timestamptz(3)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt DateTime?   @map("completed_at") @db.Timestamptz(3)
+  account     Account     @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  category    Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([accountId, status, deadline])
+  @@index([accountId, scheduledDate])
+  @@index([categoryId])
+  @@map("tasks")
+}
+
+model Routine {
+  id        String   @id @default(uuid()) @db.Uuid
+  accountId String   @map("account_id") @db.Uuid
+  title     String   @db.VarChar(200)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  versions  RoutineVersion[]
+
+  @@index([accountId, active])
+  @@map("routines")
+}
+
+model RoutineVersion {
+  id             String   @id @default(uuid()) @db.Uuid
+  routineId      String   @map("routine_id") @db.Uuid
+  version        Int
+  effectiveStart DateTime @map("effective_start") @db.Date
+  effectiveEnd   DateTime? @map("effective_end") @db.Date
+  weekdays       Int[]
+  startTime      DateTime @map("start_time") @db.Time(0)
+  endTime        DateTime @map("end_time") @db.Time(0)
+  description    String?
+  categoryId     String?  @map("category_id") @db.Uuid
+  color          String   @default("#A78BFA") @db.Char(7)
+  reminderMinutes Int?    @map("reminder_minutes")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  routine        Routine  @relation(fields: [routineId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  category       Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  exceptions     RoutineException[]
+  occurrences    RoutineOccurrence[]
+
+  @@unique([routineId, version])
+  @@index([routineId, effectiveStart, effectiveEnd])
+  @@map("routine_versions")
+}
+
+model RoutineException {
+  id                   String                @id @default(uuid()) @db.Uuid
+  routineVersionId     String                @map("routine_version_id") @db.Uuid
+  occurrenceDate       DateTime              @map("occurrence_date") @db.Date
+  kind                 RoutineExceptionKind
+  replacementDate      DateTime?             @map("replacement_date") @db.Date
+  replacementStartTime DateTime?             @map("replacement_start_time") @db.Time(0)
+  replacementEndTime   DateTime?             @map("replacement_end_time") @db.Time(0)
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  routineVersion       RoutineVersion        @relation(fields: [routineVersionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([routineVersionId, occurrenceDate])
+  @@map("routine_exceptions")
+}
+
+model RoutineOccurrence {
+  id               String                   @id @default(uuid()) @db.Uuid
+  routineVersionId String                   @map("routine_version_id") @db.Uuid
+  occurrenceDate   DateTime                 @map("occurrence_date") @db.Date
+  scheduledDate    DateTime                 @map("scheduled_date") @db.Date
+  startTime        DateTime                 @map("start_time") @db.Time(0)
+  endTime          DateTime                 @map("end_time") @db.Time(0)
+  status           RoutineOccurrenceStatus  @default(PENDING)
+  completedAt     DateTime?                 @map("completed_at") @db.Timestamptz(3)
+  createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  routineVersion   RoutineVersion           @relation(fields: [routineVersionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([routineVersionId, occurrenceDate])
+  @@index([scheduledDate, startTime])
+  @@map("routine_occurrences")
+}
+
+model WaterEntry {
+  id        String   @id @default(uuid()) @db.Uuid
+  accountId String   @map("account_id") @db.Uuid
+  amountMl  Int      @map("amount_ml")
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([accountId, occurredAt])
+  @@map("water_entries")
+}
+
+model WaterGoalHistory {
+  id        String   @id @default(uuid()) @db.Uuid
+  accountId String   @map("account_id") @db.Uuid
+  effectiveDate DateTime @map("effective_date") @db.Date
+  goalMl    Int      @map("goal_ml")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([accountId, effectiveDate])
+  @@index([accountId, effectiveDate])
+  @@map("water_goal_history")
+}
+
+model SleepEntry {
+  id        String       @id @default(uuid()) @db.Uuid
+  accountId String       @map("account_id") @db.Uuid
+  bedtime   DateTime     @db.Timestamptz(3)
+  wakeTime  DateTime     @map("wake_time") @db.Timestamptz(3)
+  quality   SleepQuality?
+  notes     String?
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  account   Account      @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([accountId, wakeTime])
+  @@map("sleep_entries")
+}
+
+model SleepGoalHistory {
+  id        String   @id @default(uuid()) @db.Uuid
+  accountId String   @map("account_id") @db.Uuid
+  effectiveDate DateTime @map("effective_date") @db.Date
+  goalMinutes Int    @map("goal_minutes")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([accountId, effectiveDate])
+  @@index([accountId, effectiveDate])
+  @@map("sleep_goal_history")
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  accountId String           @map("account_id") @db.Uuid
+  type      NotificationType
+  dedupeKey String           @unique @map("dedupe_key") @db.VarChar(240)
+  title     String           @db.VarChar(200)
+  body      String
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  readAt    DateTime?        @map("read_at") @db.Timestamptz(3)
+  dismissedAt DateTime?      @map("dismissed_at") @db.Timestamptz(3)
+  account   Account          @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([accountId, createdAt])
+  @@index([accountId, readAt, dismissedAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id             String           @id @default(uuid()) @db.Uuid
+  accountId      String           @map("account_id") @db.Uuid
+  type           NotificationType
+  enabled        Boolean          @default(true)
+  intervalMinutes Int?            @map("interval_minutes")
+  quietStart     DateTime?        @map("quiet_start") @db.Time(0)
+  quietEnd       DateTime?        @map("quiet_end") @db.Time(0)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  account        Account          @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([accountId, type])
+  @@map("notification_preferences")
+}
+
+model SecurityEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  accountId String?  @map("account_id") @db.Uuid
+  eventType String   @map("event_type") @db.VarChar(80)
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  metadata  Json?
+  account   Account? @relation(fields: [accountId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([occurredAt])
+  @@index([accountId, occurredAt])
+  @@map("security_events")
+}

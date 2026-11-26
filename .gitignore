@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.vite/
+.env
+.env.*
+!.env.example
+infra/secrets/
+backups/
+*.log
+.DS_Store

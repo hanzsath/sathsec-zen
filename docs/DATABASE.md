@@ -1,0 +1,38 @@
+# Database schema (M1 foundation)
+
+PostgreSQL 16; Prisma migrations; UUID primary keys where records are externally addressed. Use `timestamptz` for absolute timestamps, `date` for local calendar dates, and PostgreSQL `time` for recurring wall-clock times. Persist instants in UTC and convert at the account's IANA timezone boundary. Use explicit FK delete behavior; preserve history by deactivating/versioning definitions. Index by account-independent owner scope as appropriate and date/time query patterns. Single-user does not justify omitting ownership validation at service boundaries.
+
+## Entities
+
+| Entity | Important fields and constraints |
+|---|---|
+| `Account` | UUID, unique username, display name, Argon2id hash, created/updated timestamps. Bootstrap creates exactly one row only if none exists; unique constraint and transaction prevent another. |
+| `Session` | UUID, account FK, unique SHA-256 token hash, created/last-seen/expires/revoked timestamps, optional user-agent/IP metadata minimized. Index active expiry; never store raw token. |
+| `AppSettings` | One-to-one account FK; timezone (`Asia/Colombo`), date/time format, Monday week start, accent, sidebar/reduced motion, water/sleep defaults and timetable settings. |
+| `Category` | UUID, unique normalized name per owner, optional color, active flag, sort order. Tasks/routines refer optionally; do not cascade-delete records. |
+| `Task` | Title, description, nullable category, priority/status enums, optional scheduled `date`, optional deadline `timestamptz`, created/updated/completed timestamps. Index status/deadline and scheduled date. Overdue is derived. |
+| `Routine` | Stable identity, title, active state, created timestamp. Definition changes create versions. |
+| `RoutineVersion` | Routine FK, version number unique per routine, effective start/end dates, weekdays, local start/end, description/category/color/reminder. Check end after start, valid weekdays and date interval. |
+| `RoutineException` | Version/routine and original local occurrence date unique; kind skip/reschedule; optional replacement date/time and metadata. |
+| `RoutineOccurrence` | Routine/version FK, local occurrence date, current scheduled local date/time, status pending/completed/missed/skipped, completed timestamp. Unique `(routineVersionId, occurrenceDate)`; bounded generation and immutable source date. |
+| `WaterEntry` | Positive integer `amountMl`, occurred-at `timestamptz`, created/updated timestamps, optional note. Index occurred-at. |
+| `WaterGoalHistory` | Effective local date, goal in integer ml; unique effective date; dated lookup preserves prior targets. Quick-add amounts/settings live in `AppSettings` or a related settings JSON/value table, not duplicated per entry. |
+| `SleepEntry` | Bedtime/wake `timestamptz`, derived duration (do not trust client), optional quality/notes, created/updated timestamps; check wake > bedtime. Index wake timestamp. Reporting date derives from wake instant in account timezone. |
+| `SleepGoalHistory` | Effective local date and goal duration; unique effective date. |
+| `Notification` | Type, dedupe key unique, title/body, created/read/dismissed timestamps, optional related record. Dedupe key and bounded retention prevent repeats/unbounded clutter. |
+| `NotificationPreference` | Unique notification type, enabled flag, intervals, quiet-hours local times and timezone behavior. |
+| `SecurityEvent` | Event type/time and minimal metadata for bootstrap/login/password/session audit; never credentials, raw tokens or sensitive payloads. Define retention. |
+
+## Constraints and deletion
+
+Use enums or checked values for states and qualities. Positive quantities and valid ranges are database checked where practical. Categories are deactivated when in use. Task and tracker entries may be explicitly deleted by the owner; their FKs should not silently cascade from settings or category changes. Routine versions and completed occurrences are retained. Account deletion is outside the UI scope and should require a documented administrative procedure. Session revocation is explicit.
+
+The initial migration adds database checks Prisma's schema language cannot encode: exactly one account (`singleton_key = 1` plus unique), positive water/sleep goals and water amounts, nonblank task titles, valid weekly recurrence values/times/effective dates, valid reschedule fields, wake after bedtime, and complete/positive notification preferences. A follow-up M1 migration removes app-role access to Prisma's `_prisma_migrations` table. The initial `AppSettings` water quick-add list is configurable (150/250/500 ml); the 2000 ml placeholder goal is not a medical recommendation.
+
+## Date semantics
+
+Settings timezone controls local day boundaries for task views, water aggregation, sleep reporting and timetable dates. Convert local day start/end to instants using timezone-aware code; handle daylight saving transitions if the timezone is later changed to one that uses them. Weekly chart buckets use the configured first day (default Monday). Goal lookup selects the latest effective local date not after the reporting date.
+
+## Migration and backup
+
+Prisma migrations are append-only and reviewed. Application credentials have no schema-owner/superuser privilege; use a separate migration credential in deployment where practical. Backup with custom-format `pg_dump`, verify archive listing/checksum, and restore only into a separate isolated verification database. Never automate destructive restore into the configured application database.

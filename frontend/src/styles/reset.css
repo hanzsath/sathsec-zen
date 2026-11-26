@@ -1,0 +1,11 @@
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html { min-width: 320px; color-scheme: dark; }
+
+body, h1, p { margin: 0; }
+
+button, input, textarea, select { font: inherit; }
+
+button { color: inherit; }
