@@ -1,5 +1,5 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-podman-compose -p sathsec-zen -f infra/compose.yml stop backend db
-echo 'SatHSec-Zen services stopped. Persistent database volume was retained.'
+npm run api:stop
+echo 'Stop the foreground frontend server with Ctrl-C. PostgreSQL remains running with its volume attached.'

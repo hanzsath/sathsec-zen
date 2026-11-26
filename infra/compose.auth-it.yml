@@ -1,0 +1,74 @@
+services:
+  auth-it-db:
+    image: docker.io/library/postgres:16-alpine
+    container_name: sathsec-zen-auth-it-db
+    restart: "no"
+    mem_limit: 1g
+    cpus: 1.0
+    labels:
+      io.sathsec.project: sathsec-zen
+      io.sathsec.role: auth-integration-test-db
+    environment:
+      POSTGRES_DB: sathsec_zen_auth_it
+      POSTGRES_USER: sathsec_zen_auth_it_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/auth_it_admin_password
+      ZEN_AUTH_IT_APP_PASSWORD_FILE: /run/secrets/auth_it_app_password
+      ZEN_AUTH_IT_MIGRATOR_PASSWORD_FILE: /run/secrets/auth_it_migrator_password
+    secrets:
+      - auth_it_admin_password
+      - auth_it_app_password
+      - auth_it_migrator_password
+    volumes:
+      - sathsec-zen-auth-it-pgdata:/var/lib/postgresql/data
+      - ./postgres/auth-it-init:/docker-entrypoint-initdb.d:ro,Z
+    networks:
+      - sathsec-zen-auth-it-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sathsec_zen_auth_it_admin -d sathsec_zen_auth_it"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  auth-it-runner:
+    image: localhost/sathsec-zen-auth-integration:dev
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      target: build
+    mem_limit: 1g
+    cpus: 1.0
+    environment:
+      NODE_ENV: test
+      ZEN_AUTH_IT_APPROVED: "yes"
+      LOG_LEVEL: silent
+      TRUSTED_ORIGINS: http://localhost:5174
+    secrets:
+      - auth_it_app_password
+      - auth_it_migrator_password
+    volumes:
+      - ./auth-it-runner.sh:/run/auth-it-runner.sh:ro,Z
+    networks:
+      - sathsec-zen-auth-it-net
+    entrypoint: ["/bin/sh", "/run/auth-it-runner.sh"]
+    depends_on:
+      auth-it-db:
+        condition: service_healthy
+
+volumes:
+  sathsec-zen-auth-it-pgdata:
+    name: sathsec-zen-auth-it-pgdata
+
+networks:
+  sathsec-zen-auth-it-net:
+    name: sathsec-zen-auth-it-net
+    driver: bridge
+    internal: true
+
+secrets:
+  auth_it_admin_password:
+    file: ./secrets/auth-it/admin-password
+  auth_it_app_password:
+    file: ./secrets/auth-it/app-password
+  auth_it_migrator_password:
+    file: ./secrets/auth-it/migrator-password

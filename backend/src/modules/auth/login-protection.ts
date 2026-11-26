@@ -14,13 +14,15 @@ export function loginScopeKeys(username: string, ip: string): string[] {
 
 export async function lockLoginScopes(tx: Prisma.TransactionClient, keys: string[]): Promise<void> {
   for (const key of [...keys].sort()) {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+    // Prisma's PostgreSQL adapter cannot decode a `void` projection. Keep the
+    // lock operation in the subquery and return a regular integer column.
+    await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))) AS advisory_lock`;
   }
 }
 
 export async function isLoginRestricted(keys: string[], now = new Date(), tx: Prisma.TransactionClient = prisma): Promise<boolean> {
-  // IP cooldowns reject before hashing; account cooldowns never block a correct owner password.
-  const rows = await tx.loginAttempt.findMany({ where: { scopeKey: keys[1] }, select: { restrictedUntil: true } });
+  // Reject restricted account and IP scopes before Argon2 work. Recovery CLI clears temporary rows.
+  const rows = await tx.loginAttempt.findMany({ where: { scopeKey: { in: keys } }, select: { restrictedUntil: true } });
   return rows.some((row) => row.restrictedUntil && row.restrictedUntil > now);
 }
 

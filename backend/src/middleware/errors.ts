@@ -23,6 +23,9 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _request, resp
     response.status(error.status).json({ error: { code: error.code, message: error.message } });
     return;
   }
-  logger.error({ errorName: error instanceof Error ? error.name : 'UnknownError' }, 'Unhandled request error');
+  const errorCode = error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
+  const metadata = error && typeof error === 'object' && 'meta' in error && error.meta && typeof error.meta === 'object' ? error.meta : undefined;
+  const databaseCode = metadata && 'code' in metadata && typeof metadata.code === 'string' ? metadata.code : undefined;
+  logger.error({ errorName: error instanceof Error ? error.name : 'UnknownError', ...(errorCode ? { errorCode } : {}), ...(databaseCode ? { databaseCode } : {}) }, 'Unhandled request error');
   response.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' } });
 };

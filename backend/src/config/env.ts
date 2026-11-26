@@ -19,6 +19,7 @@ const envSchema = z.object({
   LOGIN_FAILURE_LIMIT: z.coerce.number().int().min(3).max(20).default(5),
   LOGIN_RESTRICTION_SECONDS: z.coerce.number().int().min(60).max(86400).default(900),
   PASSWORD_HASH_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(2),
+  LOGIN_REQUESTS_PER_MINUTE: z.coerce.number().int().min(5).max(1000).default(20),
   DATABASE_URL: z.url().refine((value) => value.startsWith('postgresql://') || value.startsWith('postgres://')),
   DIRECT_URL: z.url().refine((value) => value.startsWith('postgresql://') || value.startsWith('postgres://')),
 });

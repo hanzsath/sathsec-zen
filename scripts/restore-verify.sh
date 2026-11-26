@@ -15,7 +15,7 @@ case "$target_db" in
   *) echo 'Target database must start with sathsec_zen_restore_verify_.' >&2; exit 64 ;;
 esac
 if [ "${#target_db}" -gt 63 ]; then
-  echo 'Target database name exceeds PostgreSQL's 63-character limit.' >&2
+  echo "Target database name exceeds PostgreSQL's 63-character limit." >&2
   exit 64
 fi
 container="${ZEN_RESTORE_CONTAINER:-}"
@@ -36,13 +36,13 @@ if [ "$container" = sathsec-zen-db ] || [ "$container" = sathsec-zen-api ]; then
   echo 'Refusing to use an application container as a restore target.' >&2
   exit 77
 fi
-podman exec --env ZEN_TARGET_DB="$target_db" "$container" sh -eu -c '
+check_query="SELECT 1 FROM pg_database WHERE datname = '$target_db'"
+podman exec --env ZEN_TARGET_DB="$target_db" --env ZEN_CHECK_QUERY="$check_query" "$container" sh -eu -c '
   export PGPASSWORD="$(cat /run/secrets/restore_password)"
-  exists="$(psql -U sathsec_zen_restore -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname = '\''${ZEN_TARGET_DB}'\''")"
+  exists="$(psql -U sathsec_zen_restore -d postgres -Atc "$ZEN_CHECK_QUERY")"
   if [ "$exists" = 1 ]; then echo "Target database already exists" >&2; exit 73; fi
   createdb -U sathsec_zen_restore "$ZEN_TARGET_DB"
 '
-podman exec -i --env ZEN_TARGET_DB="$target_db" "$container" sh -eu -c '
-  export PGPASSWORD="$(cat /run/secrets/restore_password)"
-  exec pg_restore --exit-on-error --no-owner --username=sathsec_zen_restore --dbname="$ZEN_TARGET_DB"' < "$archive"
+restore_command='export PGPASSWORD="$(cat /run/secrets/restore_password)"; exec pg_restore --exit-on-error --no-owner --username=sathsec_zen_restore --dbname="$ZEN_TARGET_DB"'
+podman exec -i --env ZEN_TARGET_DB="$target_db" "$container" sh -eu -c "$restore_command" < "$archive"
 echo "Restore verification data loaded into $container:$target_db. Review it before cleanup."

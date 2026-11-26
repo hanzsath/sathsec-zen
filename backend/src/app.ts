@@ -28,13 +28,22 @@ app.use(express.json({ limit: '64kb', strict: true }));
 app.use(express.urlencoded({ extended: false, limit: '16kb', parameterLimit: 100 }));
 
 app.use('/api/v1/health', healthRouter);
-app.use('/api/v1/auth/login', rateLimit({
+const loginRequestLimiter = rateLimit({
   windowMs: 60_000,
-  limit: 20,
+  limit: env.LOGIN_REQUESTS_PER_MINUTE,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
+  // Proxy trust stays disabled. Ignore the header-presence diagnostic because this
+  // endpoint intentionally keys limits on the direct socket peer and disregards XFF.
+  validate: { xForwardedForHeader: false },
   message: { error: { code: 'LOGIN_THROTTLED', message: 'Too many sign-in attempts. Try again later.' } },
-}));
+});
+app.use('/api/v1/auth/login', loginRequestLimiter);
+
+export function resetLoginRequestLimitForIntegrationTest(peerAddress: string): void {
+  if (env.NODE_ENV !== 'test') throw new Error('Test rate-limit reset is unavailable outside test mode.');
+  loginRequestLimiter.resetKey(peerAddress);
+}
 app.use('/api/v1/auth', authRouter);
 // All future personal-data API routes are protected unless deliberately mounted earlier.
 app.use('/api/v1', authenticate);

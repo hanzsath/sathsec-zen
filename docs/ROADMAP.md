@@ -6,7 +6,8 @@ Milestones are sequential. Stop and report after each milestone before proceedin
 |---|---|
 | M0 — Architecture and planning | This document set; read-only inspection; decisions and risks reported. |
 | M1 — Application foundation | **Complete.** Isolated PostgreSQL/API running; foundation migrations applied; verified backup; Git checkpoint `0823073`. |
-| M2 — Authentication | **Deployed; final verification/report in progress.** Single-owner CLI bootstrap/recovery; Argon2id; opaque sessions; rate limits; CSRF/origin; protected API and login page. Migration `20261126120000_auth_session_controls` is applied; API is healthy; no owner account or test records exist. |
+| M2 — Authentication | **Deployed; checkpoint `6bc2a705a6d43402853779152124aa94920192f4`.** Single-owner CLI bootstrap/recovery; Argon2id; opaque sessions; rate limits; CSRF/origin; protected API and login page. Migration `20261126120000_auth_session_controls` is applied; API is healthy; no owner account or auth records exist. |
+| M2.1 — Authentication and infrastructure stabilization | **Complete; local checkpoint pending.** API-only deployment succeeded with PostgreSQL container/network/volume identities unchanged. The isolated database-backed suite passed 15/15 tests and its temporary resources were removed. Unit tests, builds, lint/type checks, Prisma validation and both audits passed. Manual browser verification remains for the owner. No real owner account was created. |
 | M3 — UI foundation | Tokens/components; header/sidebar/layout; responsive routing and navigation. |
 | M4 — Tasks | Task/category schema/API/UI, filters, search, sorting and status rules. |
 | M5 — Timetable | Versioned recurrence, bounded idempotent occurrences/exceptions, weekly/daily UI and historical preservation. |
@@ -18,8 +19,8 @@ Milestones are sequential. Stop and report after each milestone before proceedin
 
 ## Per-milestone report
 
-Report implemented behavior, files, database changes, security considerations, checks run and results, limitations, remaining issues, suggested commit message and next milestone. Keep changes within approved scope. Do not create Git commits or deploy automatically. Run checks requested by the project plan before declaring a milestone complete; integration tests must target isolated data.
+Report implemented behavior, files, database changes, security considerations, checks run and results, limitations, remaining issues, suggested commit message and next milestone. Keep changes within approved scope. Do not create Git commits or deploy automatically unless the milestone instructions explicitly authorize them. Run checks requested by the project plan before declaring a milestone complete; integration tests must target isolated data.
 
 ## Current stopping point
 
-M2 implementation and deployment have been approved. No owner account has been created. Stop before M3 pending explicit owner approval of the M2 verification report.
+M2.1 stabilization and deployment are complete. No owner account has been created. Stop before M3 pending explicit approval of this completion report and manual browser review.

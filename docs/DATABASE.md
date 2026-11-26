@@ -22,7 +22,7 @@ PostgreSQL 16; Prisma migrations; UUID primary keys where records are externally
 | `SleepGoalHistory` | Effective local date and goal duration; unique effective date. |
 | `Notification` | Type, dedupe key unique, title/body, created/read/dismissed timestamps, optional related record. Dedupe key and bounded retention prevent repeats/unbounded clutter. |
 | `NotificationPreference` | Unique notification type, enabled flag, intervals, quiet-hours local times and timezone behavior. |
-| `SecurityEvent` | Event type/time and minimal metadata for bootstrap/login/password/session audit; never credentials, raw tokens or sensitive payloads. Define retention. |
+| `SecurityEvent` | Event type/time and minimal metadata for bootstrap/login/password/session audit; never credentials, raw tokens or sensitive payloads. Target retention is 365 days; cleanup remains manual/deferred. |
 
 ## Constraints and deletion
 
@@ -36,4 +36,4 @@ Settings timezone controls local day boundaries for task views, water aggregatio
 
 ## Migration and backup
 
-Prisma migrations are append-only and reviewed. Application credentials have no schema-owner/superuser privilege; the runtime role has DML on application tables, including `login_attempts`, no access to `_prisma_migrations`, and no schema CREATE. The separate non-superuser migration role can create schema objects and owns the migration objects; it is used only by the one-shot migrator. Backup with custom-format `pg_dump`, verify archive listing/checksum, and restore only into a separately approved isolated verification database. Never use `migrate reset` or automate destructive restore into the configured application database. M2's pre-migration backup was verified and retained in the ignored backup directory.
+Prisma migrations are append-only and reviewed. Application credentials have no schema-owner/superuser privilege; the runtime role has DML on application tables, including `login_attempts`, no access to `_prisma_migrations`, and no schema CREATE. The separate non-superuser migration role can create schema objects and owns the migration objects; it is used only by the one-shot migrator. The M2.1 isolated test environment used its own network, volume, database and roles, applied the same migrations, passed 15 tests and was removed; no records were copied from production. Backup with custom-format `pg_dump`, verify archive listing/checksum, and restore only into a separately approved isolated verification database. Never use `migrate reset` or automate destructive restore into the configured application database. M2's pre-migration backup was verified and retained in the ignored backup directory.

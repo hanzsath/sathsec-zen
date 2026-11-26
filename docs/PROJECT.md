@@ -8,7 +8,8 @@ SatHSec-Zen is a private, single-owner life management application for tasks, re
 
 - **M0 — complete:** planning documents and read-only environment inspection.
 - **M1 — complete:** isolated rootless Podman PostgreSQL/API infrastructure is running, both foundation migrations are applied, backups and verification passed, and the M1 Git checkpoint is `0823073`.
-- **M2 — implementation and approved deployment complete; final report pending:** migration `20261126120000_auth_session_controls` is applied and the M2 API is healthy. Login page source and API are available privately on loopback ports 5174 and 4310. No owner account or test records have been created. Live browser visual inspection and database-backed auth integration tests remain pending due to available tooling/approval boundaries.
+- **M2 — implemented/deployed and locally checkpointed:** commit `6bc2a705a6d43402853779152124aa94920192f4`; migration `20261126120000_auth_session_controls` is applied and API is healthy. No owner account or auth records exist.
+- **M2.1 — stabilization complete:** direct Podman lifecycle scripts, fixed account/IP cooldown behavior and isolated auth integration suite were verified. Fifteen database-backed tests passed in a temporary environment that was then removed. The candidate API is deployed API-only; main PostgreSQL/network/volume identities are unchanged. No real owner account or main-database test records exist. Manual browser interaction remains for the owner.
 
 ## Product boundaries
 
@@ -34,4 +35,4 @@ Excluded: journal, meditation, exercise, reading or learning trackers, Pomodoro,
 
 ## M2 completion boundary
 
-The user approved applying the additive M2 migration and deploying the API. A pre-migration backup was verified, and the previous API image is retained. Podman Compose unexpectedly recreated the PostgreSQL container during API force-recreate; the same named volume/network were reused and the database is healthy, but this operational deviation is recorded in `DEPLOYMENT.md`. No M2 owner account was created. No production Caddy change is included. Stop before M3 until the owner approves the M2 report.
+The user approved applying the additive M2 migration and deploying the API. A pre-migration backup was verified, and the M1 image is retained. Podman Compose 1.0.6 recreated PostgreSQL during the API-only force-recreate due its project-wide config hash/dependency teardown; the volume was reused and the database is healthy. The cause and direct-Podman replacement mechanism are recorded in `DEPLOYMENT.md`. No M2 owner account was created. No production Caddy change is included. Stop before M3 pending approval.

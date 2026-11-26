@@ -194,10 +194,21 @@ describe('authentication HTTP behavior', () => {
     expect(state.sessions.size).toBe(0);
   });
 
-  it('allows the correct owner password through an account cooldown', async () => {
+  it('blocks password verification during an account cooldown, including the correct password', async () => {
     const preAuth = await csrf();
     const [accountKey] = loginScopeKeys('owner', '127.0.0.1');
     state.attempts.set(accountKey!, { failureCount: 5, windowStartedAt: new Date(), restrictedUntil: new Date(Date.now() + 15 * 60_000) });
+    const response = await login(preAuth.token, preAuth.cookie);
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: { code: 'LOGIN_THROTTLED', message: 'Too many sign-in attempts. Try again later.' } });
+    expect(state.prisma.account.findUnique).not.toHaveBeenCalled();
+    expect(state.sessions.size).toBe(0);
+  });
+
+  it('allows login after the fixed account cooldown expires', async () => {
+    const preAuth = await csrf();
+    const [accountKey] = loginScopeKeys('owner', '127.0.0.1');
+    state.attempts.set(accountKey!, { failureCount: 5, windowStartedAt: new Date(Date.now() - 16 * 60_000), restrictedUntil: new Date(Date.now() - 1) });
     const response = await login(preAuth.token, preAuth.cookie);
     expect(response.status).toBe(200);
     expect(state.sessions.size).toBe(1);
