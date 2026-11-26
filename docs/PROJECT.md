@@ -7,7 +7,8 @@ SatHSec-Zen is a private, single-owner life management application for tasks, re
 ## Milestone status
 
 - **M0 — complete:** planning documents and read-only environment inspection.
-- **M1 — source/configuration prepared; infrastructure approval pending:** application foundation, pinned dependencies, schema/migration, Podman configuration and operations scripts are present. No containers, networks, volumes, credentials, or database migrations have been created/applied.
+- **M1 — complete:** isolated rootless Podman PostgreSQL/API infrastructure is running, both foundation migrations are applied, backups and verification passed, and the M1 Git checkpoint is `0823073`.
+- **M2 — implementation and approved deployment complete; final report pending:** migration `20261126120000_auth_session_controls` is applied and the M2 API is healthy. Login page source and API are available privately on loopback ports 5174 and 4310. No owner account or test records have been created. Live browser visual inspection and database-backed auth integration tests remain pending due to available tooling/approval boundaries.
 
 ## Product boundaries
 
@@ -29,8 +30,8 @@ Excluded: journal, meditation, exercise, reading or learning trackers, Pomodoro,
 2. Prisma migration runs as a one-shot service on the private network using `sathsec_zen_migrator`; API uses `sathsec_zen_app`. A separate bootstrap superuser credential is used only by database initialization and admin backup.
 3. Exact dependency versions are recorded in manifests and lockfile; see `ARCHITECTURE.md`. Prisma 7 uses the PostgreSQL driver adapter.
 4. Local dates/wall-clock times use PostgreSQL `DATE`/`TIME`; absolute timestamps use `TIMESTAMPTZ(3)`; default timezone is `Asia/Colombo`.
-5. The monorepo follows the approved structure. Foundation schema exists; no authentication flows or feature modules have been implemented.
+5. The monorepo follows the approved structure. Authentication code is prepared in M2; task/timetable/water/sleep feature modules remain future work.
 
-## Infrastructure approval gate
+## M2 completion boundary
 
-M1 source/configuration is prepared. Owner approval is still needed before generating real local credential files, creating the named Podman network/container/volume, starting PostgreSQL, or applying the initial migration. No production Caddy change is included.
+The user approved applying the additive M2 migration and deploying the API. A pre-migration backup was verified, and the previous API image is retained. Podman Compose unexpectedly recreated the PostgreSQL container during API force-recreate; the same named volume/network were reused and the database is healthy, but this operational deviation is recorded in `DEPLOYMENT.md`. No M2 owner account was created. No production Caddy change is included. Stop before M3 until the owner approves the M2 report.

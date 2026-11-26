@@ -1,33 +1,55 @@
-# REST API proposal
+# REST API
 
-Base path: `/api/v1`. JSON requests/responses; same-origin cookie auth. All protected endpoints require a valid server-side session and CSRF checks for unsafe methods. Use ISO 8601 timestamps with offsets or `Z`; local date fields use `YYYY-MM-DD`; wall-clock values use `HH:mm`. Paginate history/list endpoints with bounded `limit` and cursor or stable offset semantics. Consistent error shape:
+Base path: `/api/v1`. JSON requests use same-origin cookies through the Vite proxy. Responses use ISO 8601 instants and the common error shape:
 
 ```json
-{"error":{"code":"VALIDATION_ERROR","message":"Request is invalid","details":[]}}
+{"error":{"code":"VALIDATION_ERROR","message":"Request validation failed."}}
 ```
 
-Do not return stack traces or secret configuration. `401` unauthenticated, `403` forbidden/CSRF, `404` missing, `409` conflict, `422` invalid input, `429` throttled.
+The API does not enable CORS. `GET /health/live` and `GET /health/ready` are public; every other `/api/v1` route is protected by default unless mounted earlier. `401` means no valid session, `403` means origin/CSRF rejection or a current-password error, `404` means no matching route or resource, `422` means invalid input, and `429` means throttling/password work is busy. Production responses never include stack traces or connection details.
 
-## Routes
+## Health
 
-| Area | Routes (initial proposal) |
+| Method and path | Access | Response |
+|---|---|---|
+| `GET /health/live` | Public | `{"status":"ok"}` |
+| `GET /health/ready` | Public | `{"status":"ok"}` or safe `503 {"status":"unavailable"}` |
+
+## Authentication
+
+Authentication endpoints are under `/auth`. The session token is only in the HttpOnly cookie and never appears in a response body. The separate CSRF token is intentionally returned to in-memory frontend state and mirrored in a host-only Strict cookie.
+
+Every auth response, including errors, carries `Cache-Control: no-store` and `Pragma: no-cache`. Unsafe auth operations reject missing, malformed or untrusted Origin before authentication or mutation. There is no CORS middleware or wildcard CORS policy.
+
+| Method and path | Access | Contract |
+|---|---|---|
+| `GET /auth/csrf` | Public | Returns `{csrfToken}`. With a valid session, reuses the CSRF cookie when it matches the session hash (safe across tabs), otherwise rotates and stores only its hash. Without a session, establishes a pre-login double-submit token. Sets `sathsec_zen_csrf`. |
+| `POST /auth/login` | Public + Origin and CSRF | Body `{username,password}`. On success returns `{account:{id,username,displayName},csrfToken}` and sets the session and rotated CSRF cookies. Invalid credentials always use the same `401` body. |
+| `POST /auth/logout` | Origin and CSRF; session optional | Revokes the current session when still valid, clears both cookies even for an expired session, returns `204`. |
+| `GET /auth/me` | Session | Returns `{account:{id,username}}`; no hash or session identifiers. |
+| `POST /auth/password/change` | Session + Origin and CSRF | Body `{currentPassword,newPassword,confirmPassword}`. Success changes the Argon2id hash, revokes all sessions, clears cookies and returns `204`; sign in again. |
+| `GET /auth/sessions` | Session | Returns active session metadata, marks the current session, excludes token/hash fields. |
+| `DELETE /auth/sessions/:id` | Session + Origin and CSRF | Revokes a session belonging to the owner; returns `204`. Deleting the current one also clears cookies. |
+| `POST /auth/sessions/revoke-others` | Session + Origin and CSRF | Revokes all other sessions; returns `{revoked}`. |
+| `POST /auth/sessions/revoke-all` | Session + Origin and CSRF | Revokes all sessions and clears cookies; returns `{revoked}`. |
+
+All unsafe requests require an exact allowlisted `Origin`, reject `Sec-Fetch-Site: cross-site`, and send `X-CSRF-Token` matching the host-only CSRF cookie. Authenticated requests also compare its SHA-256 digest with the current session’s stored CSRF hash. Login uses the pre-login double-submit token plus Origin validation to prevent login CSRF. No wildcard credentialed CORS is enabled.
+
+Failed login credentials are intentionally indistinguishable for unknown usernames and incorrect passwords. Five failures per 15-minute window create 15-minute account and direct-peer-IP restrictions. A restricted IP is rejected before password verification; an account-only restriction still verifies a candidate so the valid owner password can succeed. A wrong password during account cooldown gets `429`; success clears the account/current-IP rows. A process-local limit also returns `429` after 20 requests/minute per observed peer. Error messages do not disclose account existence. See the security document for distributed-source and proxy-address limitations.
+
+The currently deployed auth routes are live, but no owner account exists. Bootstrap locally with interactive `npm run auth:bootstrap`; do not submit passwords to API endpoints or chat.
+
+## Planned feature routes
+
+The following product routes are not implemented in M2; when added, they inherit authentication from the `/api/v1` catch-all guard:
+
+| Area | Planned routes |
 |---|---|
-| Health | `GET /health/live`, `GET /health/ready` (readiness checks DB without exposing details) |
-| Auth | `GET /auth/csrf`, `GET /auth/session`, `POST /auth/login`, `POST /auth/logout`, `POST /auth/password` |
 | Dashboard | `GET /dashboard?date=YYYY-MM-DD` |
-| Tasks | `GET/POST /tasks`; `GET/PATCH/DELETE /tasks/:id`; `POST /tasks/:id/complete`, `/reopen`, `/miss` |
-| Categories | `GET/POST /categories`; `PATCH/DELETE /categories/:id` (delete means deactivate when referenced) |
-| Timetable | `GET/POST /timetable/routines`; `GET/PATCH /timetable/routines/:id`; `POST /timetable/routines/:id/disable`; `GET /timetable/week?date=`; `GET /timetable/day?date=`; `POST /timetable/occurrences/:id/status`; `POST /timetable/routines/:id/exceptions`; future-effective version update endpoint |
-| Water | `GET/POST /water/entries`; `PATCH/DELETE /water/entries/:id`; `GET /water/summary?date=`; `GET /water/history?from=&to=&bucket=week|month`; `GET/PUT /water/goals` |
-| Sleep | `GET/POST /sleep/entries`; `GET/PATCH/DELETE /sleep/entries/:id`; `GET /sleep/summary?date=`; `GET /sleep/history?from=&to=&bucket=week|month`; `GET/PUT /sleep/goals` |
-| Notifications | `GET /notifications`; `POST /notifications/:id/read`; `POST /notifications/read-all`; `POST /notifications/:id/dismiss`; `GET/PUT /notifications/preferences` |
-| Settings | `GET/PATCH /settings`; `GET /settings/sessions`; `DELETE /settings/sessions/:id`; `POST /settings/sessions/revoke-others`; `POST /settings/sessions/revoke-all` |
-| Exports | `GET /exports/json`; `GET /exports/tasks.csv`, `/exports/water.csv`, `/exports/sleep.csv` |
+| Tasks and categories | `/tasks`, `/categories` and item/status operations |
+| Timetable | `/timetable/routines`, `/timetable/week`, `/timetable/day`, occurrence status and exceptions |
+| Water and sleep | `/water/*`, `/sleep/*` entries, summaries, goals and history |
+| Notifications | `/notifications` and preference/read/dismiss operations |
+| Settings and exports | `/settings`, `/exports/json`, and module CSV exports |
 
-## Contract rules
-
-Zod schemas validate all input, including enum values, date ranges, limits and cross-field constraints. Create endpoints return `201`; updates `200`; deletes/status commands `204` or canonical `200`. List responses include `items` and pagination metadata. Search/filter/sort parameters are allowlisted; never interpolate user strings into SQL. Duplicate occurrence generation and notification creation must be idempotent. Data-changing operations use transactions when multiple records must move together.
-
-## Decisions for M1
-
-Finalize exact response envelopes and pagination after scaffolding. Confirm CSRF bootstrap mechanics, timetable version update command shape, and CSV column/date conventions. Health readiness is internal and should not disclose database host, credentials or stack details.
+Zod validates request bodies. Feature work will add bounded list pagination, stable sorting and response schemas alongside each module.

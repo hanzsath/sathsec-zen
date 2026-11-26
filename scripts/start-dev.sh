@@ -15,5 +15,5 @@ until [ "$(podman inspect --format '{{.State.Health.Status}}' sathsec-zen-db 2>/
 done
 
 podman-compose -p sathsec-zen -f infra/compose.yml run --no-deps --rm migrate
-podman-compose -p sathsec-zen -f infra/compose.yml up -d backend
+podman-compose -p sathsec-zen -f infra/compose.yml up -d --force-recreate backend
 npm run dev -w frontend

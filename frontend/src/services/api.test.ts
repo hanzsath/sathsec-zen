@@ -14,6 +14,6 @@ describe('fetchHealth', () => {
 
   it('rejects non-success responses without exposing server details', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('internal details', { status: 500 })));
-    await expect(fetchHealth()).rejects.toThrow('API request failed');
+    await expect(fetchHealth()).rejects.toThrow('The request could not be completed.');
   });
 });

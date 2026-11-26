@@ -22,7 +22,7 @@ PostgreSQL initialization creates the two non-superuser roles, assigns database/
 
 ## Startup and shutdown sequence
 
-After infrastructure approval, `npm run dev` performs the following: generate/validate secrets; start `db`; poll its health status; run the one-shot `migrate` service with `--no-deps`; start the API; then run Vite. The DB initialization script runs only on an empty new named volume. Startup must not reuse a volume from another project. The first `migrate deploy` applies the checked-in initial migration; subsequent starts apply only pending migrations.
+The original `npm run dev` sequence generates/validates secrets, starts DB, runs the migrator, force-recreates API, then runs Vite. Do not use that all-in-one sequence on the current Podman Compose 1.0.6 setup until its API-only recreation behavior is corrected: a reviewed `up --no-deps --force-recreate backend` unexpectedly recreated the DB container too. For current frontend work, run `npm run dev:frontend` separately. The DB initialization script runs only on an empty named volume; never reuse another project's volume. Migration deploy applies only pending checked-in migrations.
 
 `npm run dev:stop` stops API and DB containers but keeps `sathsec-zen-pgdata`. Container restart policy is `unless-stopped`. To resume, rerun `npm run dev`; database readiness is checked before migration. Do not use `podman volume rm` for routine shutdown or upgrade. No Caddy, firewall, NetBird, Cloudflare, or public exposure changes are part of this configuration.
 
@@ -46,6 +46,20 @@ Never restore over the application database. `scripts/restore-verify.sh <archive
 ## Resource and recovery notes
 
 Named volume `sathsec-zen-pgdata` is the durable database state. Recreating the DB container with the same volume preserves it; re-running first-init role SQL does not rotate existing passwords. To rotate credentials, use an explicit SQL/secret rotation procedure and update protected secret files together. If a secret file is lost, do not delete the volume; recovery requires authenticated DB administration or a verified backup restore into a separate instance. Do not automatically prune images, volumes or networks.
+
+## M2 authentication configuration and deployment
+
+M2 adds `TRUSTED_ORIGINS`, `COOKIE_SECURE`, idle/absolute session seconds, account/IP failure window/limit/restriction seconds, and password hash concurrency settings. Development uses `TRUSTED_ORIGINS=http://localhost:5174` and `COOKIE_SECURE=false`; do not expose this HTTP setup beyond loopback. Production must explicitly set HTTPS trusted origins and `COOKIE_SECURE=true`; backend startup refuses insecure production cookie configuration. Express trusts no forwarded headers by default. Configure only the known reverse proxy address before relying on forwarded client IPs.
+
+`npm run auth:bootstrap` and `npm run auth:recover` invoke one-shot `auth-admin` containers on `sathsec-zen-net`. They use only `sathsec_zen_app` and the app secret; the migration/bootstrap DB credentials are not mounted. The commands require the DB to be healthy and an interactive terminal. They are not run during container startup.
+
+Migration `20261126120000_auth_session_controls` was applied with the one-shot migrator. The API runtime is deployed from `localhost/sathsec-zen-backend:dev`, publishing only `127.0.0.1:4310`; Vite is started independently using `npm run dev:frontend` on `127.0.0.1:5174`. PostgreSQL has no published port. No owner or auth test records were created. The prior M1 API image is retained as `localhost/sathsec-zen-backend:m1-rollback`.
+
+Important operational note: during the approved M2 backend force-recreate, Podman Compose 1.0.6 unexpectedly stopped and recreated the DB container despite `--no-deps`. The same PostgreSQL 16 image, named `sathsec-zen-pgdata` volume, secrets, and private network were used; the new DB container became healthy and migration/data checks passed. To avoid repeating this, do not use this Compose force-recreate path for API-only replacement. Review the generated Podman commands and use a backend-only direct replacement/override procedure that does not stop/remove the DB. The API rollback must also use a DB-safe method. An M1 application image rollback leaves the additive M2 migration in place and does not imply database rollback. Never reverse/drop migration objects or restore the live DB backup absent separate explicit approval.
+
+For a safe future migration/backup rollback, first stop and review application compatibility. If application-only rollback is sufficient, run the retained M1 image with the same app secret, network and loopback port while leaving PostgreSQL and its volume untouched. M1 does not understand M2 auth records, so do not use it after creating owner/session data without a compatibility review. Database restoration is a distinct destructive operation and requires separate approval; restore only to a separately approved isolated target for verification.
+
+Login access from another workstation uses an SSH local forward: `ssh -N -L 5174:127.0.0.1:5174 <server-user>@<server-host>`, then open `http://localhost:5174/login`. The Vite proxy reaches the API on the server. Do not expose either port publicly.
 
 ## Remaining production choices
 

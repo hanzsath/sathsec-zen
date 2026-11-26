@@ -1,29 +1,47 @@
 # Security model
 
-## Trust boundaries
+SatHSec-Zen has one owner. The Express API is the authorization boundary; PostgreSQL is only reachable over the dedicated internal Podman network. The runtime API and administrative CLI use the non-superuser app role. Prisma migrations use a separate one-shot image and credential. Neither the runtime API nor auth-admin receives the PostgreSQL bootstrap or migration credential.
 
-One owner account; browser is untrusted. Express is the authorization boundary. PostgreSQL is private to a dedicated Podman network and uses a non-superuser application role. Reverse proxy is a future TLS boundary and must set trusted proxy behavior narrowly. No secrets are committed or emitted in logs.
+## Owner account
 
-## Authentication and sessions
+There is no registration route. The interactive `npm run auth:bootstrap` command is available only from the server workspace and creates the owner inside a transaction. `accounts.singleton_key = 1` is unique and constrained in PostgreSQL, so concurrent bootstrap attempts cannot insert a second account. Password recovery is a separate interactive CLI action; it changes the existing owner only, revokes all sessions and clears temporary login throttles.
 
-- Bootstrap is an interactive CLI operation. It refuses if an account already exists and rechecks within a transaction; username/password are read without echo where possible. Recovery changes the existing owner's password and revokes sessions; it cannot create another account.
-- Hash passwords with Argon2id using documented parameters, tune for target machine, and never log plaintext. Enforce sensible password length and reject empty credentials.
-- Generate high-entropy opaque session tokens from a cryptographic RNG. Cookie carries raw token; DB stores only its SHA-256 digest. Rotate on login/password change; enforce idle/absolute expiry and revoke on logout. Compare digests safely.
-- Cookie: `HttpOnly`, `SameSite=Strict` by default (revisit only for necessary flows), `Path=/`, `Secure` under HTTPS. No localStorage token.
-- Rate-limit login by source and account with bounded storage/response behavior; return generic credential errors. Avoid permanent lockout denial-of-service.
+Usernames are trimmed, lowercased and limited to 3–80 ASCII letters, digits, dots, underscores and hyphens. Passwords preserve spaces and Unicode; require at least 12 Unicode code points, allow longer inputs, and reject inputs above 1024 UTF-8 bytes. No composition rules or silent truncation are used.
 
-## Request protections
+Passwords use Argon2id with a unique library-generated salt, 19,456 KiB memory, two iterations, one lane and 32-byte output. These meet OWASP’s current minimum Argon2id recommendation. Hash parameters are checked at login and upgraded after successful verification when policy changes. Password hashing and verification have a bounded process-local concurrency queue to limit memory pressure. [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 
-Use strict origin allowlisting for unsafe browser requests and a synchronizer CSRF token or equivalent double-submit design bound to the session. Validate `Origin`/`Host` carefully behind trusted proxy settings. Apply security headers (Helmet-equivalent), CSP compatible with app, `X-Content-Type-Options`, frame restrictions, referrer policy and HSTS only on HTTPS. Limit JSON body size, use Zod validation, parameterized Prisma calls, and safe centralized errors. Do not enable broad CORS.
+## Sessions and cookies
 
-## Data and operations
+The API creates 32-byte cryptographically random base64url tokens. PostgreSQL stores only their SHA-256 digests. A session has a 24-hour sliding idle expiry and a seven-day absolute expiry by default; both values are validated environment settings. Activity is written at most once per ten minutes. Expired and revoked sessions are rejected. Simultaneous sessions are supported. Password change/recovery revokes all sessions; logout and session-management endpoints revoke selected sessions.
 
-Validate ownership at every record access even with one account. Use least-privilege DB roles, private network, secret files/environment injection, restrictive file permissions and no public DB port. Encrypt transport at reverse proxy; document backup confidentiality and retention. Backups contain sensitive personal data and must be access-controlled. Restore verification occurs in a separate database/container. Never overwrite an existing database without explicit approval.
+The cookie is `sathsec_zen_session`, HttpOnly, host-only (no `Domain`), `Path=/`, `SameSite=Lax`, and expires no later than the absolute session expiry. HTTPS production forces Secure and refuses configuration unless `COOKIE_SECURE=true` and explicit trusted HTTPS origins are configured. Local development uses HTTP without Secure and must stay loopback-only. The separate `sathsec_zen_csrf` cookie is host-only and `SameSite=Strict`; the 256-bit CSRF value is held in frontend memory and bound by its hash to an authenticated session. Tokens are never stored in localStorage/sessionStorage.
 
-## Audit and privacy
+## Origin, CSRF and proxy behavior
 
-Security events may record successful/failed auth, password changes, bootstrap and session revocation, with bounded retention and minimized client metadata. Never log passwords, cookies, tokens, request bodies containing notes, or environment secrets. Export files are sensitive and should have safe content types and no-store caching.
+Unsafe API requests require an exact origin in `TRUSTED_ORIGINS`, reject `Sec-Fetch-Site: cross-site`, and require a matching CSRF cookie and `X-CSRF-Token` header. For authenticated requests the token hash must also match the session. Login has a pre-auth double-submit token and origin validation. CORS is disabled. Vite proxies `/api` same-origin in development.
 
-## Review checklist for later milestones
+Express `trust proxy` remains disabled. Client IP throttling uses the direct socket peer and ignores arbitrary forwarded headers. Before a reverse proxy is introduced, configure only its exact private address/CIDR and verify proxy header handling; do not use blanket `trust proxy=true`.
 
-Test unauthorized access, expiry/revocation, CSRF/origin failure, rate limiting, session fixation, cookie attributes, bootstrap one-account race, password recovery, data ownership, SQL injection surfaces, export headers, error redaction and backup permissions. This document is a design proposal, not evidence of implemented controls.
+## Login protections
+
+Both normalized account identity and direct peer IP have persistent hashed throttle keys in `login_attempts`. Five failures in 15 minutes temporarily restrict the matching scopes for 15 minutes. An atomic PostgreSQL upsert and transaction-scoped advisory locks serialize concurrent failures. An active account cooldown never blocks a correct owner password; an already-restricted source IP is rejected before password verification. Wrong passwords during account cooldown continue returning 429; correct owner login clears the account and current-IP rows. Thus an attacker can continue guesses from distributed IPs during account cooldown, while the owner avoids a permanent lockout. The 20 requests/minute limiter and Argon2 semaphore (2 active, 8 queued by default) are process-local and reset on API restart; persistent DB limits remain. Unknown-account and incorrect-password errors share the same response and Argon2 work path, though formal timing analysis has not been conducted. Account/IP identifiers are hashed in throttle/event metadata; raw IP, password, cookie and token values are not recorded.
+
+## Database and application controls
+
+The app role is not a superuser and cannot create databases, roles or schema objects. It can perform application table DML, including auth records. The migration role is non-superuser and owns schema objects; it is mounted only into a one-shot migration container. PostgreSQL has no published host port. Podman secrets, environment files, logs, backups and generated files are ignored by Git. Helmet headers, request size limits, Zod validation, parameterized Prisma operations and generic centralized errors are enabled. Health endpoints reveal only `ok`/`unavailable`.
+
+## Events and retention
+
+Security events cover owner bootstrap, successful/failed login, temporary restrictions, logout, password changes/recovery and session revocation. They retain only account linkage, event name, session identifiers where needed, and hashed account/IP scope keys. Never store passwords, raw tokens, cookies or authorization headers. Retain events for 365 days, then delete older records during reviewed maintenance; automated retention scheduling is not yet implemented.
+
+Backups contain personal data: keep them mode 0600, encrypted and access-controlled off-host according to a future retention policy. Restore only into a separately approved isolated verification database/container. Never restore into the live database without explicit approval.
+
+## M2 deployment and verification boundary
+
+Migration `20261126120000_auth_session_controls` is applied. Its changes are additive: session CSRF/absolute-expiry columns, expiry checks, and the indexed `login_attempts` table. The API runtime has only the app secret; it has no Prisma CLI, migration secret, or bootstrap secret. Verification confirmed both DB roles are non-superusers without CREATEDB/CREATEROLE, the app cannot create schema objects or access `_prisma_migrations`, and public schema CREATE is revoked. No owner account or session exists.
+
+Auth routes send `Cache-Control: no-store` and `Pragma: no-cache`, including auth errors. Live checks returned safe 401/403 responses for missing auth, malformed session cookies, absent/untrusted origins, and missing logout CSRF without creating persistent records. Liveness and readiness passed. No wildcard or credentialed CORS configuration is present.
+
+The source IP used by auth controls is `request.socket.remoteAddress`; Express proxy trust is off. Behind Vite, remote browser addresses are collapsed to the proxy peer. Before Caddy is used, put it on a private network and trust only its fixed container address; ensure it overwrites forwarded headers and does not pass client-supplied XFF through as trusted. Account cooldown remains deliberately bypassable by a correct password; distributed guessing via different source IPs remains a risk. Use a private access path until a narrowly scoped proxy/edge rate limiter is configured.
+
+Security event retention is a documented 365-day target only; automated cleanup is not implemented. Automated tests use mocks and passed, but database-backed concurrency/transaction/constraint tests remain unrun. They require separate approval for an isolated temporary PostgreSQL test environment.

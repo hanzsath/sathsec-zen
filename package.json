@@ -19,9 +19,11 @@
     "db:generate": "DATABASE_URL=postgresql://build:build@localhost:5432/build npx prisma generate",
     "db:validate": "DATABASE_URL=postgresql://build:build@localhost:5432/build npx prisma validate",
     "db:migrate:deploy": "podman-compose -p sathsec-zen -f infra/compose.yml run --no-deps --rm migrate",
-    "db:status": "podman-compose -p sathsec-zen -f infra/compose.yml run --no-deps --rm migrate npx prisma migrate status --schema backend/prisma/schema.prisma"
+    "db:status": "podman-compose -p sathsec-zen -f infra/compose.yml run --no-deps --rm migrate npx prisma migrate status --schema backend/prisma/schema.prisma",
+    "auth:bootstrap": "podman-compose -p sathsec-zen -f infra/compose.yml run --no-deps --rm auth-admin bootstrap",
+    "auth:recover": "podman-compose -p sathsec-zen -f infra/compose.yml run --no-deps --rm auth-admin recover"
   },
-    "devDependencies": {
+  "devDependencies": {
     "@eslint/js": "10.0.1",
     "eslint": "10.15.0",
     "globals": "17.14.0",
@@ -33,7 +35,8 @@
     "esbuild@0.28.2": true,
     "@prisma/client@7.10.1": true,
     "@prisma/engines@7.10.1": true,
-    "prisma@7.10.1": true
+    "prisma@7.10.1": true,
+    "argon2": true
   },
   "overrides": {
     "@prisma/config": {

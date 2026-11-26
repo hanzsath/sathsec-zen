@@ -12,7 +12,7 @@ FROM node:24-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 COPY backend/package.json backend/package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts --workspaces=false
+RUN npm ci --omit=dev --workspaces=false
 COPY --from=build --chown=node:node /workspace/node_modules/.prisma ./node_modules/.prisma
 COPY --from=build --chown=node:node /workspace/backend/dist ./dist
 COPY --chown=node:node backend/healthcheck.mjs /usr/local/bin/zen-healthcheck.mjs

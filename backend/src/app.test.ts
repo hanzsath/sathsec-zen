@@ -34,10 +34,35 @@ describe('API foundation', () => {
     expect(response.headers.get('strict-transport-security')).toBeNull();
   });
 
-  it('returns a safe JSON not-found response', async () => {
+  it('requires authentication before unmatched personal API routes', async () => {
     const response = await fetch(`${baseUrl}/api/v1/missing`);
-    expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ error: { code: 'NOT_FOUND', message: 'The requested resource was not found.' } });
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: { code: 'UNAUTHENTICATED', message: 'Sign in to continue.' } });
+  });
+
+  it('issues a pre-login CSRF token in a host-only Strict cookie', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/auth/csrf`);
+    expect(response.status).toBe(200);
+    const { csrfToken } = await response.json() as { csrfToken: string };
+    expect(csrfToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const csrfCookie = response.headers.getSetCookie().find((value) => value.startsWith('sathsec_zen_csrf='));
+    expect(csrfCookie).toContain('SameSite=Strict');
+    expect(csrfCookie).toContain('Path=/');
+    expect(csrfCookie).not.toContain('Domain=');
+    expect(csrfCookie).not.toContain('HttpOnly');
+    const repeat = await fetch(`${baseUrl}/api/v1/auth/csrf`, { headers: { Cookie: csrfCookie!.split(';', 1)[0]! } });
+    expect((await repeat.json()).csrfToken).toBe(csrfToken);
+  });
+
+  it('rejects cross-origin login and login without a CSRF token', async () => {
+    const crossOrigin = await fetch(`${baseUrl}/api/v1/auth/login`, {
+      method: 'POST', headers: { Origin: 'https://attacker.example', 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'owner', password: 'not-a-password' }),
+    });
+    expect(crossOrigin.status).toBe(403);
+    const noCsrf = await fetch(`${baseUrl}/api/v1/auth/login`, {
+      method: 'POST', headers: { Origin: 'http://localhost:5174', 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'owner', password: 'not-a-password' }),
+    });
+    expect(noCsrf.status).toBe(403);
   });
 
   it('reports database unavailability without exposing connection details', async () => {

@@ -40,6 +40,8 @@ services:
       LOG_LEVEL: info
       APP_ORIGIN: http://localhost:5174
       FRONTEND_ORIGIN: http://localhost:5174
+      TRUSTED_ORIGINS: http://localhost:5174
+      COOKIE_SECURE: "false"
       ZEN_DB_ROLE: app
       DATABASE_NAME: sathsec_zen
     secrets:
@@ -78,6 +80,25 @@ services:
       db:
         condition: service_healthy
     command: ["npx", "prisma", "migrate", "deploy", "--schema", "backend/prisma/schema.prisma"]
+
+  auth-admin:
+    image: localhost/sathsec-zen-backend:dev
+    container_name: sathsec-zen-auth-admin
+    profiles: [tools]
+    user: "1000:70"
+    environment:
+      NODE_ENV: development
+      ZEN_DB_ROLE: app
+      DATABASE_NAME: sathsec_zen
+    secrets:
+      - app_password
+    networks:
+      - sathsec-zen-net
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["/usr/local/bin/zen-entrypoint"]
+    command: ["node", "dist/cli/admin.js"]
 
 volumes:
   sathsec-zen-pgdata:

@@ -1,4 +1,4 @@
-# Database schema (M1 foundation)
+# Database schema (M1 foundation and M2 authentication)
 
 PostgreSQL 16; Prisma migrations; UUID primary keys where records are externally addressed. Use `timestamptz` for absolute timestamps, `date` for local calendar dates, and PostgreSQL `time` for recurring wall-clock times. Persist instants in UTC and convert at the account's IANA timezone boundary. Use explicit FK delete behavior; preserve history by deactivating/versioning definitions. Index by account-independent owner scope as appropriate and date/time query patterns. Single-user does not justify omitting ownership validation at service boundaries.
 
@@ -6,8 +6,9 @@ PostgreSQL 16; Prisma migrations; UUID primary keys where records are externally
 
 | Entity | Important fields and constraints |
 |---|---|
-| `Account` | UUID, unique username, display name, Argon2id hash, created/updated timestamps. Bootstrap creates exactly one row only if none exists; unique constraint and transaction prevent another. |
-| `Session` | UUID, account FK, unique SHA-256 token hash, created/last-seen/expires/revoked timestamps, optional user-agent/IP metadata minimized. Index active expiry; never store raw token. |
+| `Account` | UUID, unique lowercase username, display name, Argon2id hash, created/updated timestamps. `singleton_key = 1` plus unique/check constraints and transactional bootstrap enforce one owner. |
+| `Session` | UUID, account FK, unique SHA-256 token hash, session-bound CSRF token hash, created/last-seen/idle-expiry/absolute-expiry/revoked timestamps and minimized user-agent metadata. Index active expiry; never store raw session or CSRF token. |
+| `LoginAttempt` | Scope (`ACCOUNT` or `IP`), unique SHA-256 scope key, failure count, rolling window start, temporary restriction expiry and update timestamp. No raw username or IP. Atomic upserts serialize concurrent failures. |
 | `AppSettings` | One-to-one account FK; timezone (`Asia/Colombo`), date/time format, Monday week start, accent, sidebar/reduced motion, water/sleep defaults and timetable settings. |
 | `Category` | UUID, unique normalized name per owner, optional color, active flag, sort order. Tasks/routines refer optionally; do not cascade-delete records. |
 | `Task` | Title, description, nullable category, priority/status enums, optional scheduled `date`, optional deadline `timestamptz`, created/updated/completed timestamps. Index status/deadline and scheduled date. Overdue is derived. |
@@ -27,7 +28,7 @@ PostgreSQL 16; Prisma migrations; UUID primary keys where records are externally
 
 Use enums or checked values for states and qualities. Positive quantities and valid ranges are database checked where practical. Categories are deactivated when in use. Task and tracker entries may be explicitly deleted by the owner; their FKs should not silently cascade from settings or category changes. Routine versions and completed occurrences are retained. Account deletion is outside the UI scope and should require a documented administrative procedure. Session revocation is explicit.
 
-The initial migration adds database checks Prisma's schema language cannot encode: exactly one account (`singleton_key = 1` plus unique), positive water/sleep goals and water amounts, nonblank task titles, valid weekly recurrence values/times/effective dates, valid reschedule fields, wake after bedtime, and complete/positive notification preferences. A follow-up M1 migration removes app-role access to Prisma's `_prisma_migrations` table. The initial `AppSettings` water quick-add list is configurable (150/250/500 ml); the 2000 ml placeholder goal is not a medical recommendation.
+The initial migration adds database checks Prisma's schema language cannot encode: exactly one account (`singleton_key = 1` plus unique), positive water/sleep goals and water amounts, nonblank task titles, valid weekly recurrence values/times/effective dates, valid reschedule fields, wake after bedtime, and complete/positive notification preferences. The M1 follow-up migration removes app-role access to Prisma's `_prisma_migrations` table. Migration `20261126120000_auth_session_controls` is applied; it adds session CSRF hash and absolute-expiry columns/checks and `login_attempts` with uniqueness, lookup indexes and nonnegative failure-count check. No owner or sessions existed before the migration, so no backfill was needed. The initial `AppSettings` water quick-add list is configurable (150/250/500 ml); the 2000 ml placeholder goal is not a medical recommendation.
 
 ## Date semantics
 
@@ -35,4 +36,4 @@ Settings timezone controls local day boundaries for task views, water aggregatio
 
 ## Migration and backup
 
-Prisma migrations are append-only and reviewed. Application credentials have no schema-owner/superuser privilege; use a separate migration credential in deployment where practical. Backup with custom-format `pg_dump`, verify archive listing/checksum, and restore only into a separate isolated verification database. Never automate destructive restore into the configured application database.
+Prisma migrations are append-only and reviewed. Application credentials have no schema-owner/superuser privilege; the runtime role has DML on application tables, including `login_attempts`, no access to `_prisma_migrations`, and no schema CREATE. The separate non-superuser migration role can create schema objects and owns the migration objects; it is used only by the one-shot migrator. Backup with custom-format `pg_dump`, verify archive listing/checksum, and restore only into a separately approved isolated verification database. Never use `migrate reset` or automate destructive restore into the configured application database. M2's pre-migration backup was verified and retained in the ignored backup directory.

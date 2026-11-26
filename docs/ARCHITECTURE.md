@@ -31,6 +31,12 @@ docs/                   # project, requirements, architecture, database, API,
 
 Feature modules own route handlers, schemas and service logic; shared middleware handles authentication, CSRF/origin, validation, errors and request IDs. React pages use Router, TanStack Query for server state, small reusable UI components and feature-local styles. Keep all styling in CSS files, tokens centralized.
 
+## Authentication (M2)
+
+The account table's unique singleton key enforces one owner in PostgreSQL. An interactive CLI uses the app DB role to create or recover that owner. The API hashes passwords with Argon2id; opaque session tokens are issued only in an HttpOnly cookie and stored as SHA-256 hashes. `LoginAttempt` provides atomic account/IP throttles. Authentication middleware runs before all personal API routes by default; public health and auth routes are mounted earlier. Migration `20261126120000_auth_session_controls` is applied and its session absolute-expiry/CSRF fields and `login_attempts` table were verified. No owner account exists yet.
+
+The browser holds only the CSRF token in memory. Same-origin API requests carry cookies automatically and add the token in a header for unsafe methods. A strict origin allowlist applies to every unsafe auth operation. Express proxy trust stays disabled until a deployment defines a narrowly trusted proxy address. Current API IP controls see the Vite/host-side socket peer, not each remote browser. Future Caddy must be isolated on a private network, use a fixed address, overwrite untrusted forwarded headers, and be the only explicitly trusted proxy hop.
+
 ## Data flow and operations
 
 The browser calls a versioned REST API. Express validates request bodies, query parameters and path IDs with Zod, authenticates the session, then invokes module services. Prisma 7 uses `@prisma/adapter-pg` and node-postgres. A centralized error boundary emits stable JSON errors without stack traces or secrets in production. Mutations return canonical records and the frontend invalidates affected query keys.
@@ -47,7 +53,7 @@ Validate environment configuration at startup and fail closed. Keep `.env` and s
 
 ### Selected versions (M1)
 
-Node 24 (container image `node:24-alpine`; host preflight 24.18.0), React/React DOM 19.3.1, Vite 8.3.8, TypeScript 6.0.3, ESLint 10.15.0 with typescript-eslint 8.74.0, React Router DOM 7.18.7, TanStack Query 5.108.4, Lucide React 1.81.0, Recharts 3.11.1, Inter Variable 5.3.0, Express 5.3.0, Prisma/Client/PG adapter 7.10.1, Zod 4.6.7, Helmet 8.3.0, Pino 10.4.0, pino-http 11.0.0, node-postgres 8.23.1, and PostgreSQL 16 Alpine. Exact JS package versions are in package manifests and lockfiles.
+Node 24 (container image `node:24-alpine`; host preflight 24.18.0), React/React DOM 19.3.1, Vite 8.3.8, TypeScript 6.0.3, ESLint 10.15.0 with typescript-eslint 8.74.0, React Router DOM 7.18.7, TanStack Query 5.108.4, Lucide React 1.81.0, Recharts 3.11.1, Inter Variable 5.3.0, Express 5.3.0, Prisma/Client/PG adapter 7.10.1, Zod 4.6.7, Helmet 8.3.0, Pino 10.4.0, pino-http 11.0.0, node-postgres 8.23.1, Argon2 0.45.2, cookie 2.0.2, express-rate-limit 8.7.5, and PostgreSQL 16 Alpine. Exact JS package versions are in package manifests and lockfiles.
 
 Prisma CLI pins vulnerable `effect@3.20.0`; root `package.json` uses npm's documented override mechanism to resolve `effect@3.22.5` (same 3.x line, above the advisory's patched minimum 3.22.1). Full and production audits report zero vulnerabilities. The production API image installs only backend production dependencies from `backend/package-lock.json`, which excludes Prisma CLI and Effect entirely. Prisma CLI remains in the isolated one-shot migration image.
 
