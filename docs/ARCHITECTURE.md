@@ -35,7 +35,7 @@ Feature modules own route handlers, schemas and service logic; shared middleware
 
 The frontend mounts the existing `AuthProvider` around a route tree. A protected parent route waits for session initialization and encloses the reusable `AppShell`; feature routes are nested below it and lazy-loaded. Login remains outside the shell, the root redirects to `/dashboard`, and unknown paths show a generic not-found page. `AppShell` owns the minimal header, responsive collapsible sidebar, notification empty presentation and main content outlet.
 
-Shared UI primitives and their stylesheet live under `frontend/src/components/ui/`. Layout CSS is in `frontend/src/layouts/`; page and feature CSS is colocated with its component. The token/reset/global CSS layer is under `frontend/src/styles/`. M3 pages intentionally make no feature API calls and contain only explicit empty/unavailable copy. M4–M7 will add module data services and replace page empty states; M8 will connect dashboard aggregates. No schema or backend change is required for M3.
+Shared UI primitives and their stylesheet live under `frontend/src/components/ui/`. Layout CSS is in `frontend/src/layouts/`; page and feature CSS is colocated with its component. The token/reset/global CSS layer is under `frontend/src/styles/`. The M3 dashboard and unimplemented module pages remain explicit empty/unavailable foundations. The M4 Tasks page uses feature-local API services and TanStack Query hooks, validates through the versioned REST API, and uses the shared UI components plus `features/tasks/tasks.css`. M4 summary utilities are available for later dashboard aggregation in M8; the dashboard itself remains unchanged.
 
 ## Authentication (M2)
 
@@ -46,6 +46,8 @@ The browser holds only the CSRF token in memory. Same-origin API requests carry 
 ## Data flow and operations
 
 The browser calls a versioned REST API. Express validates request bodies, query parameters and path IDs with Zod, authenticates the session, then invokes module services. Prisma 7 uses `@prisma/adapter-pg` and node-postgres. A centralized error boundary emits stable JSON errors without stack traces or secrets in production. Mutations return canonical records and the frontend invalidates affected query keys.
+
+The M4 task router mounts after the authenticated `/api/v1` guard. Task services scope every query to the authenticated owner and use strict request schemas. Date-only deadlines are translated between account-local dates (default `Asia/Colombo`) and UTC `timestamptz` end-of-day instants. Updates use `expectedUpdatedAt` conditional writes to reject stale edits. The existing Task/Category database models are reused; no M4 schema changes or migrations are planned.
 
 Reminder processing should use a backend worker loop with database-backed deduplication keys and transactional inserts. A bounded lookahead computes due reminders; it must tolerate restarts and concurrent worker execution. The dashboard aggregates by requested local date and configured timezone.
 

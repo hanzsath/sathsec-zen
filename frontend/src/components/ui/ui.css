@@ -15,7 +15,7 @@
 .ui-stat-card { padding: var(--space-5); }
 .ui-stat-card__top { display: flex; align-items: center; gap: .65rem; color: var(--color-text-muted); font-size: var(--font-size-sm); }
 .ui-stat-card__icon { display: grid; place-items: center; color: var(--module-accent, var(--color-accent)); }
-.ui-stat-card--tasks { --module-accent: var(--color-task); }.ui-stat-card--timetable { --module-accent: var(--color-timetable); }.ui-stat-card--water { --module-accent: var(--color-water); }.ui-stat-card--sleep { --module-accent: var(--color-sleep); }
+.ui-stat-card--tasks { --module-accent: var(--color-task); }.ui-stat-card--timetable { --module-accent: var(--color-timetable); }.ui-stat-card--water { --module-accent: var(--color-water); }.ui-stat-card--sleep { --module-accent: var(--color-sleep); }.ui-stat-card--success { --module-accent: var(--color-success); }.ui-stat-card--error { --module-accent: var(--color-error); }
 .ui-stat-card__value { margin-top: 1.1rem; font-size: 1.25rem; font-weight: 600; letter-spacing: -.02em; }
 .ui-stat-card__detail { margin-top: .3rem; color: var(--color-text-muted); font-size: var(--font-size-xs); }
 .ui-page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-5); margin-bottom: var(--space-8); }

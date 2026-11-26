@@ -7,7 +7,6 @@ import { DashboardPage } from '../../features/dashboard/DashboardPage';
 import { NotFoundPage } from './NotFoundPage';
 import { SettingsPage } from './SettingsPage';
 import { SleepPage } from './SleepPage';
-import { TasksPage } from './TasksPage';
 import { TimetablePage } from './TimetablePage';
 import { WaterPage } from './WaterPage';
 
@@ -15,7 +14,7 @@ const auth: AuthContextValue = { account: { id: 'owner', username: 'owner' }, st
 function withProviders(children: ReactNode) { return render(<AuthContext.Provider value={auth}><MemoryRouter>{children}</MemoryRouter></AuthContext.Provider>); }
 
 describe('M3 page foundations', () => {
-  it.each([[TasksPage, 'Tasks'], [TimetablePage, 'Timetable'], [WaterPage, 'Water Tracker'], [SleepPage, 'Sleep Tracker'], [SettingsPage, 'Settings']] as const)('%s presents an honest empty/unavailable state', (Page, heading) => {
+  it.each([[TimetablePage, 'Timetable'], [WaterPage, 'Water Tracker'], [SleepPage, 'Sleep Tracker'], [SettingsPage, 'Settings']] as const)('%s presents an honest empty/unavailable state', (Page, heading) => {
     withProviders(<Page />); expect(screen.getByRole('heading', { name: heading, level: 1 })).toBeTruthy();
   });
 

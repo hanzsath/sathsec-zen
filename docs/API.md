@@ -37,7 +37,28 @@ All unsafe requests require an exact allowlisted `Origin`, reject `Sec-Fetch-Sit
 
 Failed login credentials are intentionally indistinguishable for unknown usernames and incorrect passwords. Five failures per 15-minute window create fixed 15-minute account and direct-peer-IP restrictions. Either restriction rejects requests before password verification, including a correct password during account cooldown. The owner can wait for automatic expiry or use authorized server-side recovery, which resets the password and clears temporary restrictions. A process-local limit also returns `429` after 20 requests/minute per observed peer. Error messages do not disclose account existence. See the security document for proxy-address limitations.
 
-The currently deployed auth routes are live, but no owner account exists. Bootstrap locally with interactive `npm run auth:bootstrap`; do not submit passwords to API endpoints or chat.
+The owner account is provisioned interactively with `npm run auth:bootstrap`; do not submit passwords to API endpoints or chat. Current account state is private and is not documented here.
+
+## Tasks and categories (M4)
+
+All task and category endpoints require the owner session. Unsafe requests require the same trusted Origin and session-bound CSRF checks as authentication routes. Responses set `Cache-Control: no-store`. IDs are UUIDs; request objects reject unknown fields. Lists are capped at 100 rows per page (default 20) and page numbers at 10,000.
+
+| Method and path | Contract |
+|---|---|
+| `GET /tasks` | Query: `q`, `status`, `priority`, `categoryId`, `view`, `sortBy`, `sortOrder`, `page`, `pageSize`. Returns `{items,page,pageSize,total,totalPages}`. |
+| `POST /tasks` | `{title,description?,priority?,categoryId?,deadlineDate?}`; returns `201 {task}`. |
+| `GET /tasks/:id` | Returns `{task}` scoped to the owner. |
+| `PATCH /tasks/:id` | One or more editable fields and required `expectedUpdatedAt`; returns `{task}`. Stale concurrent edits return `409 TASK_CHANGED`. |
+| `DELETE /tasks/:id` | `{expectedUpdatedAt}`; returns `204`, with stale edits rejected as `409`. |
+| `GET /tasks/summary` | Returns `{summary:{total,pending,completed,missed,cancelled,overdue,dueToday,upcoming}}`. |
+| `GET /categories` | Optional `includeInactive=true`; returns `{items,suggested}`. Suggestions are not created until explicitly selected. |
+| `POST /categories` | `{name,color?}`; returns `201 {category}`. Names are unique per owner. |
+| `PATCH /categories/:id` | Allows name, color or active state; returns `{category}`. |
+| `DELETE /categories/:id` | Deactivates the category without deleting task history; returns `204`. |
+
+Priorities are `LOW`, `MEDIUM`, `HIGH`; new task status transitions are Pending→Completed/Missed and Completed/Missed→Pending. The existing database enum also contains `CANCELLED` for compatibility with the approved schema; existing cancelled records are visible, filterable and may be reopened, but M4 does not add a cancellation action. Completion timestamps are set on completion and cleared on reopen. Updates require an `expectedUpdatedAt` optimistic concurrency token. Overdue is derived dynamically for pending tasks with deadlines; overdue tasks remain pending. Tasks without deadlines are never overdue.
+
+`deadlineDate` is a `YYYY-MM-DD` local calendar date in the account timezone (fallback `Asia/Colombo`). The API stores the deadline instant at the final millisecond of that local date in UTC and returns the same local date as `deadlineDate`. Views `today`, `upcoming` and `overdue` constrain status/deadline and take precedence over an explicit status filter. `today` includes deadlines on today's local date; `upcoming` is pending after local day-end; `overdue` is pending before the current instant. Summary `dueToday` and `upcoming` count pending tasks only. All list sorts have deterministic tie breakers.
 
 ## Planned feature routes
 
@@ -46,7 +67,6 @@ The following product routes are not implemented in M2; when added, they inherit
 | Area | Planned routes |
 |---|---|
 | Dashboard | `GET /dashboard?date=YYYY-MM-DD` |
-| Tasks and categories | `/tasks`, `/categories` and item/status operations |
 | Timetable | `/timetable/routines`, `/timetable/week`, `/timetable/day`, occurrence status and exceptions |
 | Water and sleep | `/water/*`, `/sleep/*` entries, summaries, goals and history |
 | Notifications | `/notifications` and preference/read/dismiss operations |

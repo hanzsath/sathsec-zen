@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:integration:auth": "vitest run --config vitest.integration.config.ts src/modules/auth/auth.db.integration.ts",
+    "test:integration:tasks": "vitest run --config vitest.integration.config.ts src/modules/tasks/tasks.db.integration.ts",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",
     "prisma:migrate:deploy": "prisma migrate deploy",

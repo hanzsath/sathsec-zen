@@ -1,4 +1,4 @@
-# Database schema (M1 foundation and M2 authentication)
+# Database schema (M1 foundation, M2 authentication and M4 tasks)
 
 PostgreSQL 16; Prisma migrations; UUID primary keys where records are externally addressed. Use `timestamptz` for absolute timestamps, `date` for local calendar dates, and PostgreSQL `time` for recurring wall-clock times. Persist instants in UTC and convert at the account's IANA timezone boundary. Use explicit FK delete behavior; preserve history by deactivating/versioning definitions. Index by account-independent owner scope as appropriate and date/time query patterns. Single-user does not justify omitting ownership validation at service boundaries.
 
@@ -11,7 +11,7 @@ PostgreSQL 16; Prisma migrations; UUID primary keys where records are externally
 | `LoginAttempt` | Scope (`ACCOUNT` or `IP`), unique SHA-256 scope key, failure count, rolling window start, temporary restriction expiry and update timestamp. No raw username or IP. Atomic upserts serialize concurrent failures. |
 | `AppSettings` | One-to-one account FK; timezone (`Asia/Colombo`), date/time format, Monday week start, accent, sidebar/reduced motion, water/sleep defaults and timetable settings. |
 | `Category` | UUID, unique normalized name per owner, optional color, active flag, sort order. Tasks/routines refer optionally; do not cascade-delete records. |
-| `Task` | Title, description, nullable category, priority/status enums, optional scheduled `date`, optional deadline `timestamptz`, created/updated/completed timestamps. Index status/deadline and scheduled date. Overdue is derived. |
+| `Task` | Existing M1 task model reused by M4: owner FK, title, description, nullable category FK, priority/status enums, optional scheduled `date`, optional deadline `timestamptz`, created/updated/completed timestamps. Existing status/deadline and scheduled-date indexes are used. Overdue is derived. |
 | `Routine` | Stable identity, title, active state, created timestamp. Definition changes create versions. |
 | `RoutineVersion` | Routine FK, version number unique per routine, effective start/end dates, weekdays, local start/end, description/category/color/reminder. Check end after start, valid weekdays and date interval. |
 | `RoutineException` | Version/routine and original local occurrence date unique; kind skip/reschedule; optional replacement date/time and metadata. |
@@ -34,6 +34,10 @@ The initial migration adds database checks Prisma's schema language cannot encod
 
 Settings timezone controls local day boundaries for task views, water aggregation, sleep reporting and timetable dates. Convert local day start/end to instants using timezone-aware code; handle daylight saving transitions if the timezone is later changed to one that uses them. Weekly chart buckets use the configured first day (default Monday). Goal lookup selects the latest effective local date not after the reporting date.
 
+For M4, task `deadlineDate` is a local date input/output, not a UTC date slice. The service converts it to the final millisecond of that local day and stores the instant in the existing `Task.deadline` `timestamptz`; responses convert back using the current account timezone (fallback `Asia/Colombo`). This preserves the intended date-only deadline. There are no task schema changes or migrations in M4. Category deactivation preserves existing task references. The existing `CANCELLED` enum value is retained for compatibility, surfaced as read-only except reopen/delete, and is counted separately in summary data.
+
 ## Migration and backup
 
 Prisma migrations are append-only and reviewed. Application credentials have no schema-owner/superuser privilege; the runtime role has DML on application tables, including `login_attempts`, no access to `_prisma_migrations`, and no schema CREATE. The separate non-superuser migration role can create schema objects and owns the migration objects; it is used only by the one-shot migrator. The M2.1 isolated test environment used its own network, volume, database and roles, applied the same migrations, passed 15 tests and was removed; no records were copied from production. Backup with custom-format `pg_dump`, verify archive listing/checksum, and restore only into a separately approved isolated verification database. Never use `migrate reset` or automate destructive restore into the configured application database. M2's pre-migration backup was verified and retained in the ignored backup directory.
+
+M4.5 task verification used a separate rootless PostgreSQL 16 container/database/network/volume and independent credentials. It applied the same three migrations only to the marked temporary database, verified the runtime role could not create databases/schemas or access `_prisma_migrations`, passed 12 database-backed tests, and removed the exact temporary resources and credentials. Main database records and migrations were untouched.

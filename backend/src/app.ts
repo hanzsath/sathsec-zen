@@ -8,6 +8,7 @@ import { errorHandler, notFoundHandler } from './middleware/errors.js';
 import { healthRouter } from './modules/health/routes.js';
 import { authRouter } from './modules/auth/routes.js';
 import { authenticate } from './modules/auth/middleware.js';
+import { categoriesRouter, tasksRouter } from './modules/tasks/routes.js';
 
 export const app = express();
 
@@ -47,5 +48,7 @@ export function resetLoginRequestLimitForIntegrationTest(peerAddress: string): v
 app.use('/api/v1/auth', authRouter);
 // All future personal-data API routes are protected unless deliberately mounted earlier.
 app.use('/api/v1', authenticate);
+app.use('/api/v1/tasks', tasksRouter);
+app.use('/api/v1/categories', categoriesRouter);
 app.use(notFoundHandler);
 app.use(errorHandler);

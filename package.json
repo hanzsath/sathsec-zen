@@ -26,6 +26,7 @@
     "api:restart": "bash scripts/api-restart.sh",
     "api:deploy": "bash scripts/api-deploy.sh",
     "auth:integration:test": "bash scripts/auth-integration-test.sh",
+    "tasks:integration:test": "bash scripts/tasks-integration-test.sh",
     "secrets:prepare": "node scripts/prepare-secrets.mjs",
     "build": "npm run build -w backend && npm run build -w frontend",
     "lint": "npm run lint -w backend && npm run lint -w frontend",

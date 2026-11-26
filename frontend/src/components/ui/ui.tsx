@@ -114,7 +114,7 @@ export function Tooltip({ label, children }: { label: string; children: ReactNod
   return <span className="ui-tooltip" data-tooltip={label}>{children}<span className="sr-only">{label}</span></span>;
 }
 
-export function Tabs({ tabs, value, onChange }: { tabs: Array<{ value: string; label: string }>; value: string; onChange: (value: string) => void }) {
+export function Tabs({ tabs, value, onChange, label = 'View options' }: { tabs: Array<{ value: string; label: string }>; value: string; onChange: (value: string) => void; label?: string }) {
   function handleKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
     const nextIndex = (() => {
       if (event.key === 'ArrowRight') return (index + 1) % tabs.length;
@@ -127,7 +127,7 @@ export function Tabs({ tabs, value, onChange }: { tabs: Array<{ value: string; l
     event.preventDefault(); onChange(tabs[nextIndex]!.value);
     event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIndex]?.focus();
   }
-  return <div className="ui-tabs" role="tablist" aria-label="View options">{tabs.map((tab, index) => <button key={tab.value} type="button" role="tab" aria-selected={value === tab.value} tabIndex={value === tab.value ? 0 : -1} onKeyDown={(event) => handleKeyDown(event, index)} onClick={() => onChange(tab.value)}>{tab.label}</button>)}</div>;
+  return <div className="ui-tabs" role="tablist" aria-label={label}>{tabs.map((tab, index) => <button key={tab.value} type="button" role="tab" aria-selected={value === tab.value} tabIndex={value === tab.value ? 0 : -1} onKeyDown={(event) => handleKeyDown(event, index)} onClick={() => onChange(tab.value)}>{tab.label}</button>)}</div>;
 }
 
 export function EmptyState({ title, description, icon }: { title: string; description: string; icon?: ReactNode }) {
