@@ -10,7 +10,11 @@ From `/var/www/sathsec/sathsec-zen`, with the dedicated DB healthy and M2 deploy
 npm run auth:bootstrap
 ```
 
-The command starts a temporary container on the private Podman network. It prompts for a 3–80 character username and asks for the password twice without echo. Passwords must be at least 12 Unicode code points and at most 1024 UTF-8 bytes. Spaces and Unicode are accepted. It uses Argon2id and the app DB role. PostgreSQL uniqueness and the transaction prevent concurrent duplicate owner creation. The command reports success or that the account already exists; it never prints a password. Do not pass credentials in command-line arguments or environment variables.
+The command starts a temporary container with explicit rootless `podman run --rm --interactive --tty` on `sathsec-zen-net`, using the running API image and the compiled `node dist/cli/admin.js bootstrap` command. It does not use Podman Compose, publish ports, or restart either service. The only mounted database secret is the read-only runtime app credential; migration and PostgreSQL administrative credentials are not mounted. It verifies PostgreSQL/API health and service identities before and after the command. It prompts for a 3–80 character username and asks for the password twice without echo. Passwords must be at least 12 Unicode code points and at most 1024 UTF-8 bytes. Spaces and Unicode are accepted. It uses Argon2id and the app DB role. PostgreSQL uniqueness and the transaction prevent concurrent duplicate owner creation. The command reports success or that the account already exists; it never prints a password. Do not pass credentials in command-line arguments or environment variables.
+
+The previous Compose invocation appended `bootstrap` to the `auth-admin` service command. Podman Compose replaced the configured `node dist/cli/admin.js` command, so the entrypoint attempted to execute a program literally named `bootstrap` and returned 127. The recovery command was affected the same way. The current npm wrappers pass the action after the compiled CLI explicitly; both require an interactive terminal and preserve the CLI's exit status. Use `npm run auth:bootstrap` or `npm run auth:recover` only from the project directory.
+
+Before either operation, run `npm run auth:check`. It inspects the running API and PostgreSQL, confirms private network and persistent volume identities, checks that the runtime credential file is readable without displaying it, and starts the packaged CLI with no action to verify its usage path. This does not create or change account data. On Podman 4.9, `.Image` is reported as a bare 64-character hex ID; the runner uses that exact immutable ID and verifies it against `podman image inspect` rather than requiring a `sha256:` prefix or falling back to a tag. Bootstrap and recovery still require a TTY.
 
 ## Start and sign in
 
@@ -30,7 +34,7 @@ For authorized server-side recovery, run:
 npm run auth:recover
 ```
 
-The CLI prompts for the existing owner username and a new password twice without echo. It changes the hash transactionally, revokes all sessions, clears temporary login restrictions and records a safe event. It cannot create an account and does not reveal the prior password. Do not run it as a test against a real owner account.
+The same one-shot Podman isolation and runtime-only app credential described above are used. The CLI prompts for the existing owner username and a new password twice without echo. It changes the hash transactionally, revokes all sessions, clears temporary login restrictions and records a safe event. It cannot create an account and does not reveal the prior password. Do not run it as a test against a real owner account.
 
 ## Rate limits and lockout recovery
 

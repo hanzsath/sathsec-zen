@@ -20,7 +20,9 @@ Run project commands from `/var/www/sathsec/sathsec-zen` under the rootless Podm
 | `npm run frontend:dev` | Start only Vite on `127.0.0.1:5174`; it never starts or recreates API/DB. Stop with Ctrl-C. |
 | `npm run dev` | Start existing DB, start existing API, then foreground Vite; no migration or image replacement. |
 | `npm run dev:stop` | Stop only API. Stop foreground Vite with Ctrl-C; DB remains running. |
-| `npm run auth:bootstrap` / `npm run auth:recover` | Interactive single-owner administration over the private Podman network. Passwords are hidden. |
+| `npm run auth:bootstrap` / `npm run auth:recover` | Run the compiled auth CLI in an auto-removed, interactive Podman one-shot on the private network, with only the runtime app credential mounted. Passwords are hidden; no service is restarted. |
+| `npm run auth:check` | Verify auth CLI preflight and launch the packaged CLI's non-mutating usage path; checks service health, image/network/volume identities, credential readability and reports whether a TTY is attached. |
+| `npm run auth:admin:help` | Show the supported interactive owner administration commands without inspecting or starting containers. |
 | `npm run auth:integration:test` | Print a dry-run. With explicit approval, `-- --approved` creates only the isolated auth test resources and runs the DB-backed suite; remove those resources only by exact test names and labels after review. |
 
 ## API replacement and rollback
@@ -33,5 +35,7 @@ Run project commands from `/var/www/sathsec/sathsec-zen` under the rootless Podm
 6. The M1 image can be previewed with `--image localhost/sathsec-zen-backend:m1-rollback`. It does not reverse M2 migration and should not be used once M2 owner/session records exist without a compatibility review.
 
 Podman Compose 1.0.6 must not be used for API force-recreation: its project-wide hash mismatch triggers a down/up over the selected service and dependencies, including PostgreSQL. Routine start/stop/deploy scripts use explicit Podman commands instead.
+
+Do not invoke owner commands with `podman-compose run auth-admin bootstrap` or `recover`: Compose overrides the configured command, causing the entrypoint to look for `bootstrap`/`recover` as an executable. Use the npm wrappers above. They dispatch `node dist/cli/admin.js <action>` explicitly and require a TTY.
 
 The API-only deployment script completed successfully in M2.1; it retained the prior API image and verified the DB container, network and volume identities were unchanged. The isolated authentication suite passed 15/15 tests and its temporary resources were removed. See [AUTH-INTEGRATION-TEST-PLAN.md](AUTH-INTEGRATION-TEST-PLAN.md) for coverage and limitations.

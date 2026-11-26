@@ -1,11 +1,13 @@
 import { createInterface } from 'node:readline/promises';
-import { StringDecoder } from 'node:string_decoder';
 import { stdin, stdout } from 'node:process';
 import { timingSafeEqual } from 'node:crypto';
 import { prisma } from '../db/prisma.js';
 import { HttpError } from '../middleware/errors.js';
 import { hashPassword, validatePassword } from '../modules/auth/security.js';
 import { bootstrapOwner, recoverOwnerPassword } from './owner.js';
+import { readHidden } from './terminal-input.js';
+import { runAdministrationAction } from './lifecycle.js';
+import { askAndClose } from './readline-prompt.js';
 
 function validateUsername(input: string): string {
   const username = input.trim().toLocaleLowerCase('en-US');
@@ -15,47 +17,9 @@ function validateUsername(input: string): string {
   return username;
 }
 
-async function readHidden(prompt: string): Promise<string> {
-  if (!stdin.isTTY || !stdout.isTTY) throw new Error('Owner password commands require an interactive terminal.');
-  stdout.write(prompt);
-  stdin.setRawMode(true);
-  stdin.resume();
-  const decoder = new StringDecoder('utf8');
-  let value = '';
-  try {
-    return await new Promise<string>((resolve, reject) => {
-      const cleanup = () => {
-        stdin.off('data', onData);
-        stdin.setRawMode(false);
-        stdout.write('\n');
-      };
-      const onData = (buffer: Buffer) => {
-        for (const character of decoder.write(buffer)) {
-          if (character === '\u0003') {
-            cleanup();
-            reject(new Error('Interactive command cancelled.'));
-            return;
-          }
-          if (character === '\r' || character === '\n') {
-            cleanup();
-            resolve(value);
-            return;
-          }
-          if (character === '\u0008' || character === '\u007f') value = Array.from(value).slice(0, -1).join('');
-          else if (character >= ' ' && character !== '\u007f') value += character;
-        }
-      };
-      stdin.on('data', onData);
-    });
-  } finally {
-    if (stdin.isRaw) stdin.setRawMode(false);
-  }
-}
-
 async function promptUsername(): Promise<string> {
   const terminal = createInterface({ input: stdin, output: stdout });
-  try { return validateUsername(await terminal.question('Owner username: ')); }
-  finally { terminal.close(); }
+  return askAndClose(terminal, 'Owner username: ', validateUsername);
 }
 
 function samePassword(left: string, right: string): boolean {
@@ -77,9 +41,7 @@ async function bootstrap(): Promise<void> {
 
 async function recover(): Promise<void> {
   const terminal = createInterface({ input: stdin, output: stdout });
-  let username: string;
-  try { username = validateUsername(await terminal.question('Owner username: ')); }
-  finally { terminal.close(); }
+  const username = await askAndClose(terminal, 'Owner username: ', validateUsername);
   const password = await readHidden('New owner password: ');
   const confirmation = await readHidden('Confirm new password: ');
   validatePassword(password);
@@ -96,16 +58,11 @@ async function main(): Promise<void> {
     process.exitCode = 64;
     return;
   }
-  try {
-    if (action === 'bootstrap') await bootstrap();
-    else await recover();
-  } catch (error) {
+  process.exitCode = await runAdministrationAction(action, { bootstrap, recover }, () => prisma.$disconnect(), (error) => {
     const message = error instanceof HttpError || error instanceof Error ? error.message : 'Authentication administration failed.';
     stdout.write(`${message}\n`);
-    process.exitCode = error instanceof HttpError ? error.status : 1;
-  } finally {
-    await prisma.$disconnect();
-  }
+    return error instanceof HttpError ? error.status : 1;
+  });
 }
 
 void main();

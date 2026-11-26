@@ -30,11 +30,14 @@
     "build": "npm run build -w backend && npm run build -w frontend",
     "lint": "npm run lint -w backend && npm run lint -w frontend",
     "typecheck": "npm run typecheck -w backend && npm run typecheck -w frontend",
-    "test": "npm run test -w backend && npm run test -w frontend",
     "db:generate": "DATABASE_URL=postgresql://build:build@localhost:5432/build npx prisma generate",
     "db:validate": "DATABASE_URL=postgresql://build:build@localhost:5432/build npx prisma validate",
-    "auth:bootstrap": "podman-compose -p sathsec-zen -f infra/compose.yml run --no-deps --rm auth-admin bootstrap",
-    "auth:recover": "podman-compose -p sathsec-zen -f infra/compose.yml run --no-deps --rm auth-admin recover"
+    "auth:bootstrap": "node scripts/auth-admin.mjs bootstrap",
+    "auth:recover": "node scripts/auth-admin.mjs recover",
+    "auth:check": "node scripts/auth-admin.mjs check",
+    "auth:admin:help": "node scripts/auth-admin.mjs --help",
+    "test:ops": "node --test scripts/*.test.mjs",
+    "test": "npm run test -w backend && npm run test -w frontend && npm run test:ops"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
