@@ -14,7 +14,7 @@ export function LoginPage() {
   const [error, setError] = useState('');
 
   if (state === 'loading') return <main className="auth-loading" aria-live="polite">Preparing your private space…</main>;
-  if (state === 'authenticated') return <Navigate to="/" replace />;
+  if (state === 'authenticated') return <Navigate to="/dashboard" replace />;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

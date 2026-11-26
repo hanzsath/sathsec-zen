@@ -2,39 +2,41 @@
 
 ## Direction
 
-Calm, premium dark interface: **Plan. Focus. Live.** Dark mode is default. Use clear hierarchy, restrained accent color, generous spacing, subtle borders, minimal shadows and purposeful motion. No crowded admin dashboard, decorative glass effects or unsupported wellness score.
+SatHSec-Zen is a quiet personal workspace: **Plan. Focus. Live.** The default is dark, with clear text hierarchy, comfortable spacing, fine borders, restrained color and short transitions. Avoid the density and visual noise of an administration console. There is no application footer, fabricated wellness score or placeholder statistic.
 
-## Tokens
+## Tokens and contrast
 
-| Token | Value |
-|---|---|
-| `--color-bg` | `#0D1117` |
-| `--color-sidebar` | `#11151C` |
-| `--color-card` | `#161B22` |
-| `--color-elevated` | `#1C2330` |
-| `--color-border` | `#30363D` |
-| `--color-accent` | `#A78BFA` |
-| `--color-accent-secondary` | `#818CF8` |
-| `--color-success` | `#34D399` |
-| `--color-water` | `#38BDF8` |
-| `--color-sleep` | `#818CF8` |
-| `--color-warning` | `#FBBF24` |
-| `--color-error` | `#F87171` |
-| `--color-text` | `#E6EDF3` |
-| `--color-text-muted` | `#94A3B8` |
+Tokens live in `frontend/src/styles/tokens.css` and are consumed by the global reset, component, layout and page stylesheets. The palette uses the M0 approved background `#0D1117`, sidebar `#11151C`, card `#161B22`, elevated surface `#1C2128`, border `#30363D`, primary lavender `#A78BFA`, text `#E6EDF3`, secondary text `#94A3B8` and muted text `#64748B`.
 
-Centralize tokens in `frontend/src/styles/variables.css`; use feature/component CSS files rather than large inline styles. Typography proposal: Inter with a system sans-serif fallback, subject to packaging/license choice during M1. Apply a consistent spacing scale, 8px rhythm, moderate card radii and clear typography sizes.
+Module accents are consistent: Tasks `#34D399`, Timetable `#FBBF24`, Water `#38BDF8`, Sleep `#818CF8`, Settings `#94A3B8`. Semantic success/warning/error/information colors use green/amber/red/blue. Statuses also include text or icon labels; color is never the only cue. Calculated ratios are 14.64:1 for primary text on cards, 6.75:1 for secondary text on cards, and 6.95:1 for lavender on the app background. The requested muted `#64748B` is only used for nonessential trim/borders; it is not used for readable small text on dark surfaces. Accent indicators are not used as small text on dark surfaces.
 
-## Layout and behavior
+Spacing follows a 4px base scale with common 8px increments. Cards use a 16px radius; controls use a softer radius. Typography uses the bundled Inter Variable font with system fallbacks. Page titles use a modest responsive size, body text has 1.5 line height, and content width is capped for wide displays.
 
-Header contains only wordmark and notification bell/unread count. Sidebar owns its collapse control; expanded shows icon+label, collapsed icons have tooltips and accessible names. Sidebar preference persists locally. Mobile uses an accessible drawer with focus management and Escape close. Sidebar bottom has Sign Out. No app footer.
+## CSS and component organization
 
-Pages use responsive cards and readable content widths. Dashboard should prioritize today's overview; charts remain legible on narrow screens. Use simple color-coded priority markers and checkbox controls. Loading skeletons match layout; empty states explain next action; mutations give clear success/error feedback.
+- `styles/reset.css`, `tokens.css`, `global.css`, and `app.css` provide browser reset, design values, shared behavior, and error/loading foundations.
+- `components/ui/ui.tsx` contains reusable semantic controls and states; its styles live in `components/ui/ui.css`.
+- `layouts/AppShell.tsx` and `layouts/app-shell.css` own the authenticated header, sidebar, mobile drawer and content frame.
+- Each page/feature has a sibling CSS file (`module-pages.css`, `dashboard.css`, and the existing `styles/auth/login.css`).
 
-## Accessibility and motion
+Use CSS custom properties for colors, spacing, type sizes, radii, transitions and layout dimensions. Keep component logic out of large inline style objects; reserve inline styles for values that are actual data, such as a progress percentage. Do not add a CSS framework or a second token set.
 
-Semantic landmarks and heading order, labels for every input, keyboard-operable menus/dialogs, visible focus, sufficient contrast, non-color status cues, large touch targets and accessible chart summaries. Respect `prefers-reduced-motion` and user setting. Transitions are subtle and never required to understand state.
+Shared components currently include Button, IconButton, Card, StatCard, PageHeader, SectionHeader, Badge, Input, Textarea, Select, Checkbox, Toggle, ProgressBar, CircularProgress, Modal, Dropdown/Popover, Tooltip, Tabs, EmptyState, LoadingSpinner, Skeleton, ErrorState, Alert, Toast and ConfirmDialog. Add variants only for a real screen need. Modal owns focus, Escape handling, focus return and background scroll locking. Tabs support arrow/Home/End movement. The mobile drawer handles Escape, focus return, focus containment and background scroll locking.
 
-## Responsive breakpoints
+## Shell and navigation
 
-Proposed mobile/tablet/desktop breakpoints will be tokenized in CSS during M3; test at narrow mobile, tablet and desktop widths. Avoid fixed-width dashboard columns and horizontal overflow. Sidebar drawer behavior on mobile differs from desktop collapse but uses the same navigation structure.
+The protected application shell has a minimal wordmark/notification header, a collapsible 240px desktop sidebar (72px collapsed), and a flexible content area. Desktop links show icons and labels; collapsed links retain accessible names and tooltips. Sidebar collapse preference is the only shell value persisted in `localStorage`; no authentication or CSRF state is stored there.
+
+On narrow screens the same sidebar becomes a drawer opened by the header menu button. Navigation closes the drawer; Escape and the backdrop close it as well. Focus moves into the drawer and returns to its trigger. There is no second mobile navigation bar and no footer. The notification popover says the center is forthcoming; it makes no unread-count claim and creates no notifications.
+
+## Routes and future integration
+
+`frontend/src/router.tsx` protects `/dashboard`, `/tasks`, `/timetable`, `/water`, `/sleep` and `/settings` above the shell. `/` redirects to `/dashboard`; `/login` remains outside the shell; unknown URLs receive a styled not-found page. Feature routes are lazy-loaded. Authentication context, CSRF memory state, session initialization and server-backed logout remain the M2 implementation.
+
+M3 pages are visual foundations only. They do not call feature APIs or imply that data is persisted. Dashboard values are explicit unavailable/empty messages; the timezone-aware current date uses `VITE_APP_TIMEZONE` with `Asia/Colombo` as the default. Later milestones can replace each empty state with its module query and mutation flow without changing the shell.
+
+## Accessibility and responsive behavior
+
+Use native landmarks, heading levels, buttons and form labels. Keep keyboard focus visible, maintain 44px touch targets where practical, provide status text alongside color, and respect `prefers-reduced-motion`. Dialogs trap and restore focus; menus/drawers close on Escape. Check contrast for actual foreground/background pairs before adding color combinations.
+
+The primary breakpoints are 760px (drawer and stacked page sections), 1100px (reduced dashboard/timetable columns) and 390px (single-column narrow-phone cards). Review 360px, 390px, 768px, 1024px, 1366px and 1920px manually. Browser layout inspection is not automated in the current environment; see `docs/operations/BROWSER-VERIFICATION.md`.

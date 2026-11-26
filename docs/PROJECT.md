@@ -8,8 +8,9 @@ SatHSec-Zen is a private, single-owner life management application for tasks, re
 
 - **M0 — complete:** planning documents and read-only environment inspection.
 - **M1 — complete:** isolated rootless Podman PostgreSQL/API infrastructure is running, both foundation migrations are applied, backups and verification passed, and the M1 Git checkpoint is `0823073`.
-- **M2 — implemented/deployed and locally checkpointed:** commit `6bc2a705a6d43402853779152124aa94920192f4`; migration `20261126120000_auth_session_controls` is applied and API is healthy. No owner account or auth records exist.
-- **M2.1 — stabilization complete:** direct Podman lifecycle scripts, fixed account/IP cooldown behavior and isolated auth integration suite were verified. Fifteen database-backed tests passed in a temporary environment that was then removed. The candidate API is deployed API-only; main PostgreSQL/network/volume identities are unchanged. No real owner account or main-database test records exist. Manual browser interaction remains for the owner.
+- **M2 — implemented/deployed and locally checkpointed:** commit `6bc2a705a6d43402853779152124aa94920192f4`; migration `20261126120000_auth_session_controls` is applied and API is healthy.
+- **M2.1 — stabilization complete:** final authentication stabilization checkpoint `f85f459`; direct Podman lifecycle scripts, account/IP cooldown behavior and isolated auth integration suite were verified. Fifteen database-backed tests passed in a temporary environment that was then removed. The candidate API is deployed API-only; main PostgreSQL/network/volume identities are unchanged.
+- **M3 — UI foundation complete:** protected responsive application shell, routing, shared UI primitives, design tokens and non-functional feature page foundations. The owner reports that the application works correctly in a manual browser review. No database or API changes; feature data and controls remain future work.
 
 ## Product boundaries
 
@@ -33,6 +34,6 @@ Excluded: journal, meditation, exercise, reading or learning trackers, Pomodoro,
 4. Local dates/wall-clock times use PostgreSQL `DATE`/`TIME`; absolute timestamps use `TIMESTAMPTZ(3)`; default timezone is `Asia/Colombo`.
 5. The monorepo follows the approved structure. Authentication code is prepared in M2; task/timetable/water/sleep feature modules remain future work.
 
-## M2 completion boundary
+## M2 and M3 boundaries
 
-The user approved applying the additive M2 migration and deploying the API. A pre-migration backup was verified, and the M1 image is retained. Podman Compose 1.0.6 recreated PostgreSQL during the API-only force-recreate due its project-wide config hash/dependency teardown; the volume was reused and the database is healthy. The cause and direct-Podman replacement mechanism are recorded in `DEPLOYMENT.md`. No M2 owner account was created. No production Caddy change is included. Stop before M3 pending approval.
+The additive M2 migration and API deployment were approved and verified. The owner created the single owner account and reports that the M3 application works correctly in a manual browser review; individual viewport or accessibility checks were not itemized. M3 is frontend-only: no schema, migrations, API replacement, or personal data operations. No production Caddy change is included.

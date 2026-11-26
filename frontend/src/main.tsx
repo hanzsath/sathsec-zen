@@ -8,7 +8,9 @@ import { AuthProvider } from './auth/AuthProvider';
 import '@fontsource-variable/inter';
 import './styles/reset.css';
 import './styles/tokens.css';
+import './styles/typography.css';
 import './styles/global.css';
+import './styles/app.css';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },

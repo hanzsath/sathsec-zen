@@ -1,8 +1,0 @@
-.private-home { min-height: 100vh; padding: clamp(1.25rem, 5vw, 4rem); background: var(--color-bg); }
-.private-home__brand { color: var(--color-text-muted); font-weight: 650; }
-.private-home__card { width: min(100%, 42rem); margin: clamp(4rem, 15vh, 9rem) auto 0; padding: clamp(1.5rem, 5vw, 3rem); border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-card); }
-.private-home__eyebrow { color: var(--color-accent); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.12em; }
-.private-home__card h1 { margin-top: 0.8rem; font-size: clamp(1.7rem, 5vw, 2.4rem); letter-spacing: -0.04em; }
-.private-home__card p:not(.private-home__eyebrow) { margin-top: 0.75rem; color: var(--color-text-muted); line-height: 1.6; }
-.private-home__card button { display: inline-flex; min-height: 2.8rem; align-items: center; gap: 0.5rem; margin-top: 2rem; padding: 0 1rem; border: 1px solid var(--color-border); border-radius: 0.7rem; background: var(--color-elevated); color: var(--color-text); cursor: pointer; }
-.private-home__card button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }

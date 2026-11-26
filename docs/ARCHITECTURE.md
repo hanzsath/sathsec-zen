@@ -31,9 +31,15 @@ docs/                   # project, requirements, architecture, database, API,
 
 Feature modules own route handlers, schemas and service logic; shared middleware handles authentication, CSRF/origin, validation, errors and request IDs. React pages use Router, TanStack Query for server state, small reusable UI components and feature-local styles. Keep all styling in CSS files, tokens centralized.
 
+## Frontend UI foundation (M3)
+
+The frontend mounts the existing `AuthProvider` around a route tree. A protected parent route waits for session initialization and encloses the reusable `AppShell`; feature routes are nested below it and lazy-loaded. Login remains outside the shell, the root redirects to `/dashboard`, and unknown paths show a generic not-found page. `AppShell` owns the minimal header, responsive collapsible sidebar, notification empty presentation and main content outlet.
+
+Shared UI primitives and their stylesheet live under `frontend/src/components/ui/`. Layout CSS is in `frontend/src/layouts/`; page and feature CSS is colocated with its component. The token/reset/global CSS layer is under `frontend/src/styles/`. M3 pages intentionally make no feature API calls and contain only explicit empty/unavailable copy. M4–M7 will add module data services and replace page empty states; M8 will connect dashboard aggregates. No schema or backend change is required for M3.
+
 ## Authentication (M2)
 
-The account table's unique singleton key enforces one owner in PostgreSQL. An interactive CLI uses the app DB role to create or recover that owner. The API hashes passwords with Argon2id; opaque session tokens are issued only in an HttpOnly cookie and stored as SHA-256 hashes. `LoginAttempt` provides atomic account/IP throttles. Authentication middleware runs before all personal API routes by default; public health and auth routes are mounted earlier. Migration `20261126120000_auth_session_controls` is applied and its session absolute-expiry/CSRF fields and `login_attempts` table were verified. No owner account exists yet.
+The account table's unique singleton key enforces one owner in PostgreSQL. An interactive CLI uses the app DB role to create or recover that owner. The API hashes passwords with Argon2id; opaque session tokens are issued only in an HttpOnly cookie and stored as SHA-256 hashes. `LoginAttempt` provides atomic account/IP throttles. Authentication middleware runs before all personal API routes by default; public health and auth routes are mounted earlier. Migration `20261126120000_auth_session_controls` is applied and its session absolute-expiry/CSRF fields and `login_attempts` table were verified. The owner has manually created the single account.
 
 The browser holds only the CSRF token in memory. Same-origin API requests carry cookies automatically and add the token in a header for unsafe methods. A strict origin allowlist applies to every unsafe auth operation. Express proxy trust stays disabled until a deployment defines a narrowly trusted proxy address. Current API IP controls see the Vite/host-side socket peer, not each remote browser. Account/IP cooldowns both reject before Argon2 when active; CLI recovery can clear restrictions. Future Caddy must be isolated on a private network, use a fixed address, overwrite untrusted forwarded headers, and be the only explicitly trusted proxy hop.
 
