@@ -32,3 +32,8 @@ npm run build -w frontend
 ```
 
 Tests use Vitest, jsdom and Testing Library; they do not connect to the API or database. CSS media queries and browser layout are not fully represented by jsdom. Use `BROWSER-VERIFICATION.md` for manual visual review at mobile, tablet, laptop and wide desktop widths.
+# M5 timetable page
+
+The timetable page is lazy-loaded at `/timetable`. Its API client and TanStack Query hooks are under `frontend/src/features/timetable/`; styles are in `timetable.css`. It reuses shared UI controls and the existing `/api/v1/categories` endpoint. Development requests remain same-origin through Vite's `/api` proxy; the app does not persist session or CSRF secrets in browser storage. Weekly schedule data is Monday-first; use the daily agenda for narrow screens. Timetable dates and recurring wall-clock times use the account timezone (Asia/Colombo fallback).
+
+M5 frontend tests use mocked API hooks and synthetic fixtures. Use `docs/TIMETABLE.md` for the owner browser checklist. The production build command normally writes `frontend/dist`; when verifying changes while Caddy serves production, direct Vite output to a temporary directory, for example `cd frontend && npm run build -- --outDir /tmp/sathsec-zen-preview --emptyOutDir`. Do not overwrite the live served directory without deployment approval.

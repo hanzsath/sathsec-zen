@@ -2,7 +2,7 @@
 
 ## Status and selected ports
 
-M2.1 is deployed locally. The M1 checkpoint is `0823073`; the M2 authentication checkpoint is `6bc2a705a6d43402853779152124aa94920192f4`. PostgreSQL 16 is healthy on the private network with its persistent volume attached. API image `db0f3e791957a23e059707fd1aed71a1a59738220b68333fc236ccfffe594647` is healthy on `127.0.0.1:4310`; Vite is loopback-only on `127.0.0.1:5174`. PostgreSQL has no published host port. Three migrations are applied and the main database still has zero account/session/login-attempt/security-event records. Recheck ports and resource identities before future lifecycle changes.
+The production archive-aware M5 API image is healthy on `127.0.0.1:4310`; the M5 frontend is served by Caddy from `frontend/dist`. PostgreSQL 16 is healthy on its private network with the persistent volume attached. Vite remains loopback-only on `127.0.0.1:5174`; PostgreSQL has no published host port. Four migrations are applied. `20261127100000_routine_archiving` was applied on 2026-11-26 at 19:46:08.899 UTC; details are recorded in [TIMETABLE.md](TIMETABLE.md#production-migration-execution-2026-11-26). Do not infer that personal records are empty; migration and supervision verification did not inspect application records. Recheck ports and resource identities before future lifecycle changes.
 
 ## Podman connectivity and resource isolation
 
@@ -26,14 +26,18 @@ Do not use Podman Compose `up --force-recreate backend` for API-only deployment.
 
 Use the explicit rootless Podman scripts in [COMMANDS.md](operations/COMMANDS.md). `db:start` starts the existing DB container and never creates/recreates it; `api:start/stop/restart` target only the API. `api:deploy` defaults to a read-only plan and `--apply` is the only replacement path. It saves the prior image, checks DB/network/volume identities before and after, verifies loopback-only/runtime-only config, and validates liveness/readiness. It never applies migrations. Frontend development is independent and never starts/recreates a service. `dev:stop` stops only the API; stop foreground Vite with Ctrl-C; PostgreSQL remains running. Do not use `podman volume rm` for routine shutdown or upgrade.
 
+Rootless user services `sathsec-zen-db.service` and `sathsec-zen-api.service` are installed, enabled and active. They supervise the existing containers using attached Podman processes; initial adoption and a graceful API-only automatic-recovery check preserved the container identities. The supported API stop/start path and inhibition marker were also verified. Container restart policies remain `unless-stopped`; the host `podman-restart.service` filters for `always` and does not select Zen. No host reboot or database failure was tested. See [STARTUP-SUPERVISION.md](operations/STARTUP-SUPERVISION.md) for verified behavior, rollback steps and remaining integration checks.
+
 ## Prisma workflow
 
 Schema: `backend/prisma/schema.prisma`; root Prisma 7 config: `prisma.config.ts`; migration files are append-only in `backend/prisma/migrations/`. `npm run db:validate` and `npm run db:generate` work offline with a non-secret build-only URL. Migration commands are containerized:
 
-- `npm run db:migrate:status` reports applied/pending status using the one-shot service;
+- `npm run db:migrate:status` first verifies a local migrator image's complete migration inventory against source checksums, then reports status through a temporary one-shot runner on the private network. Stale or incomplete images and unexpected database targets are rejected; the command never applies migrations;
 - `npm run db:migrate -- --approved` applies pending migrations only after explicit review/approval.
 
 Migration commands require the existing named DB to exist and be healthy. Routine API deployment never migrates. Never use `migrate reset` or `db push` against the application database.
+
+The archive migration passed isolated verification and was applied in production under separate approval. The corrected `npm run db:migrate:status` rejected stale `localhost/sathsec-zen-migrator:dev`, selected the local image whose four migration checksums match source, and reported four migrations found with the database schema up to date. The selected image is verified at invocation time rather than permanently pinned by mutable tag. Never use `migrate reset` or `db push` against production. The detailed migration and M4 rollback runbook is in [TIMETABLE.md](TIMETABLE.md#production-migration-runbook-prepared-not-executed).
 
 ## Backup
 
@@ -61,7 +65,7 @@ The M2 backend force-recreate unexpectedly replaced PostgreSQL as described abov
 
 For a safe future migration/backup rollback, first stop and review application compatibility. If application-only rollback is sufficient, run the retained M1 image with the same app secret, network and loopback port while leaving PostgreSQL and its volume untouched. M1 does not understand M2 auth records, so do not use it after creating owner/session data without a compatibility review. Database restoration is a distinct destructive operation and requires separate approval; restore only to a separately approved isolated target for verification.
 
-### Early HTTPS domain activation
+### HTTPS production and M5 frontend release (2026-12-10)
 
 The API-only deployment helper now creates the API with a fixed production profile: `NODE_ENV=production`, port `4000` inside the container, `LOG_LEVEL=info`, `APP_ORIGIN`, `FRONTEND_ORIGIN`, and the sole `TRUSTED_ORIGINS` entry `https://zen.sath-holdings.com`, and `COOKIE_SECURE=true`. It keeps the host binding at `127.0.0.1:4310`, the internal `sathsec-zen-net`, and only the runtime app-password mount. The local Compose backend remains an explicit development setup (`http://localhost:5174`, insecure cookies on loopback); `.env.example` is for local tooling and contains placeholders only.
 
@@ -71,7 +75,17 @@ The browser uses relative `/api/v1/...` paths, so production assets contain no l
 
 Caddy terminates HTTPS and proxies to the loopback API; rootless Podman publishes only that loopback address. Express proxy trust remains disabled, and no `X-Forwarded-For` value is trusted. Clients sharing the local/Vite/Caddy peer path may share one IP bucket for IP-based login limits. Before relying on distinct client IPs, make the backend reachable only from a precisely identified proxy peer, configure Caddy to sanitize forwarded headers, then set Express trust to that exact peer/network and test it. Do not set `trust proxy=true`. Cookies remain `Secure`, `HttpOnly` for session, host-only, `SameSite=Lax` for session and `SameSite=Strict` for CSRF; exact Origin and CSRF validation remain enabled.
 
-On 2026-11-26, the API was switched to the production profile without a source image rebuild or database migration. The retained prior image is `localhost/sathsec-zen-backend:rollback-20261126T171318576662768`; its prior profile was `development`. After owner activation, the live Caddy route table includes `zen.sath-holdings.com`. Local loopback requests through Caddy returned the production SPA deep link and API health successfully, with `Cache-Control: no-store`; unauthenticated `/auth/me` and `/tasks` returned 401. The active listener presented the Cloudflare Origin CA wildcard certificate for `*.sath-holdings.com`, which covers the Zen hostname; this certificate is intended for Cloudflare-to-origin TLS and requires Cloudflare proxying with Full (strict) origin TLS for normal browser trust. The owner reports the domain works without observed browser errors; individual browser scenarios are not inferred.
+On 2026-11-26, the API was switched to the production profile without a source image rebuild or database migration. The retained prior image is `localhost/sathsec-zen-backend:rollback-20261126T171318576662768`; its prior profile was `development`. The live Caddy route table includes `zen.sath-holdings.com`. The listener presents the Cloudflare Origin CA wildcard certificate for `*.sath-holdings.com`, which covers the Zen hostname and is intended for Cloudflare-to-origin TLS. The owner reports the domain works without observed browser errors; individual browser scenarios are not inferred.
+
+On 2026-12-10, the M5 frontend was built into an isolated staging directory and activated by copying all new content-hashed assets into `frontend/dist/assets` before atomically replacing `index.html`. Existing assets were retained for already-open browser sessions. Same-name assets were checked for identical content; no conflicting asset was overwritten. Caddy was neither changed nor reloaded. The new origin index SHA-256 is `333f1087133821dd49144fe5467fc66fd127fc078297e0bcd54d24898ccaa5ba`; the M4 index is preserved at `backups/frontend-releases/m4-20261210T054831Z` with verified SHA-256 manifest `backups/frontend-releases/m4-20261210T054831Z.sha256`. The full copy matched the M4 live tree before activation. These backup paths are ignored by Git.
+
+HTTPS `/`, `/login`, `/dashboard`, `/tasks`, and `/timetable` returned 200. All 23 candidate assets were fetched from the public origin and the local Caddy origin; content types and SHA-256 checks matched staged files, including the timetable lazy chunk. SPA HTML was not accepted as a JavaScript asset. The API liveness/readiness endpoints returned 200; unauthenticated auth, task, category and timetable endpoints returned 401 with `Cache-Control: no-store`; an untrusted Origin returned 403. The corrected read-only migration status found four applied migrations and no pending migrations. API/DB containers, images, network, volume, systemd services and unrelated containers were unchanged. No production sessions or application rows were created or inspected.
+
+The public edge may inject Cloudflare challenge markup into HTML; the direct Caddy origin index checksum is the release checksum. On 2026-12-12 the owner reported M5.6 browser acceptance PASS. This is owner-reported acceptance; no individual browser scenario is claimed here. To roll back the frontend only, restore the saved M4 `index.html` atomically and retain the M5 content-hashed assets; do not touch the healthy M5 API or database. Keep both release trees until an explicitly reviewed retention action.
+
+### M5 owner acceptance (2026-12-12)
+
+The owner reported that the M5.6 authenticated browser check passed. The report did not enumerate scenarios, devices or viewports, so this record does not claim per-scenario verification. The archived-row management-control issue remains a known UI follow-up: historical timetable data can include an archived activity and the shared Activities manager still renders edit/enable/delete controls for it. API writes are rejected for archived routines, but the historical UI should render these entries read-only. Host reboot and automatic recovery from database failure remain unverified.
 
 Login access from another workstation uses an SSH local forward: `ssh -N -L 5174:127.0.0.1:5174 <server-user>@<server-host>`, then open `http://localhost:5174/login`. The Vite proxy reaches the API on the server. Do not expose either port publicly.
 

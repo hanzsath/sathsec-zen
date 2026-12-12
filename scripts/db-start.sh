@@ -6,7 +6,11 @@ zen_require_rootless
 zen_verify_db_attachment
 before="$(zen_db_snapshot)"
 state="$(podman inspect --format '{{.State.Status}}' "$ZEN_DB")"
-if [[ "$state" != running ]]; then podman start "$ZEN_DB" >/dev/null; fi
+if zen_systemd_service_managed "$ZEN_DB_UNIT"; then
+  systemctl --user start "$ZEN_DB_UNIT"
+elif [[ "$state" != running ]]; then
+  podman start "$ZEN_DB" >/dev/null
+fi
 for attempt in $(seq 1 45); do
   health="$(podman inspect --format '{{.State.Health.Status}}' "$ZEN_DB" 2>/dev/null || true)"
   [[ "$health" == healthy ]] && break

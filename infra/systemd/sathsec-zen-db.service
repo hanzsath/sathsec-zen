@@ -1,0 +1,21 @@
+[Unit]
+Description=SatHSec-Zen PostgreSQL container supervisor
+StartLimitIntervalSec=5min
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory=/var/www/sathsec/sathsec-zen
+ExecStart=/usr/bin/bash /var/www/sathsec/sathsec-zen/scripts/zen-container-supervisor.sh db
+ExecStartPost=/usr/bin/bash /var/www/sathsec/sathsec-zen/scripts/zen-db-ready-post.sh
+ExecStop=/usr/bin/bash /var/www/sathsec/sathsec-zen/scripts/zen-container-stop.sh db
+Restart=always
+RestartSec=10s
+TimeoutStartSec=120s
+TimeoutStopSec=35s
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

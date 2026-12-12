@@ -1,0 +1,24 @@
+[Unit]
+Description=SatHSec-Zen API container supervisor
+BindsTo=sathsec-zen-db.service
+After=sathsec-zen-db.service
+PartOf=sathsec-zen-db.service
+StartLimitIntervalSec=5min
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory=/var/www/sathsec/sathsec-zen
+ExecCondition=/usr/bin/bash /var/www/sathsec/sathsec-zen/scripts/zen-api-start-condition.sh
+ExecStart=/usr/bin/bash /var/www/sathsec/sathsec-zen/scripts/zen-container-supervisor.sh api
+ExecStop=/usr/bin/bash /var/www/sathsec/sathsec-zen/scripts/zen-container-stop.sh api
+Restart=always
+RestartSec=10s
+TimeoutStartSec=120s
+TimeoutStopSec=35s
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

@@ -102,6 +102,7 @@ beforeAll(async () => {
   process.env.DATABASE_URL ??= 'postgresql://test:test@127.0.0.1:55432/test';
   process.env.DIRECT_URL ??= 'postgresql://test:test@127.0.0.1:55432/test';
   process.env.NODE_ENV = 'test';
+  process.env.COOKIE_SECURE = 'false';
   const { hashPassword } = await import('./security.js');
   passwordHash = await hashPassword('correct horse battery');
   const { app } = await import('../../app.js');

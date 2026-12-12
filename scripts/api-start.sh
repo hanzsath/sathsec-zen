@@ -7,7 +7,12 @@ zen_verify_db_attachment
 zen_require_db_healthy
 zen_verify_api_config
 state="$(podman inspect --format '{{.State.Status}}' "$ZEN_API")"
-if [[ "$state" != running ]]; then podman start "$ZEN_API" >/dev/null; fi
+if zen_systemd_service_managed "$ZEN_API_UNIT"; then
+  zen_api_recovery_allow
+  systemctl --user start "$ZEN_API_UNIT"
+elif [[ "$state" != running ]]; then
+  podman start "$ZEN_API" >/dev/null
+fi
 zen_wait_api
 zen_require_db_healthy
 zen_verify_api_config

@@ -2,6 +2,8 @@
 
 This is a proposed manual maintenance policy; no cleanup job is scheduled and no cleanup has been run.
 
+**Schema follow-up (2026-12-12):** the security-event timestamp is `SecurityEvent.occurredAt`, mapped to `security_events.occurred_at` in Prisma. The preview query below currently refers to `created_at`; correct and review it before any retention operation. No retention SQL has been executed.
+
 - **Sessions:** delete only rows whose absolute expiry is more than 30 days old, or whose revocation timestamp is more than 30 days old. This keeps recently expired/revoked device history available for review.
 - **Login attempts:** delete a restriction row once `restricted_until` is more than one day old; delete non-restricted counters after `updated_at` is more than 30 days old. Active restrictions are always retained.
 - **Security events:** retain for 365 days, matching the existing policy, then delete older events after review.

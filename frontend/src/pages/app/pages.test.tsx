@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthContext, type AuthContextValue } from '../../auth/auth-context';
 import { DashboardPage } from '../../features/dashboard/DashboardPage';
 import { NotFoundPage } from './NotFoundPage';
@@ -11,10 +12,13 @@ import { TimetablePage } from './TimetablePage';
 import { WaterPage } from './WaterPage';
 
 const auth: AuthContextValue = { account: { id: 'owner', username: 'owner' }, state: 'authenticated', login: async () => {}, logout: async () => {}, initialize: async () => {} };
-function withProviders(children: ReactNode) { return render(<AuthContext.Provider value={auth}><MemoryRouter>{children}</MemoryRouter></AuthContext.Provider>); }
+function withProviders(children: ReactNode) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={queryClient}><AuthContext.Provider value={auth}><MemoryRouter>{children}</MemoryRouter></AuthContext.Provider></QueryClientProvider>);
+}
 
 describe('M3 page foundations', () => {
-  it.each([[TimetablePage, 'Timetable'], [WaterPage, 'Water Tracker'], [SleepPage, 'Sleep Tracker'], [SettingsPage, 'Settings']] as const)('%s presents an honest empty/unavailable state', (Page, heading) => {
+  it.each([[TimetablePage, 'My Timetable'], [WaterPage, 'Water Tracker'], [SleepPage, 'Sleep Tracker'], [SettingsPage, 'Settings']] as const)('%s presents an honest empty/unavailable state', (Page, heading) => {
     withProviders(<Page />); expect(screen.getByRole('heading', { name: heading, level: 1 })).toBeTruthy();
   });
 

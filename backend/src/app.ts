@@ -9,6 +9,7 @@ import { healthRouter } from './modules/health/routes.js';
 import { authRouter } from './modules/auth/routes.js';
 import { authenticate } from './modules/auth/middleware.js';
 import { categoriesRouter, tasksRouter } from './modules/tasks/routes.js';
+import { timetableRouter } from './modules/timetable/routes.js';
 
 export const app = express();
 
@@ -27,6 +28,14 @@ app.use(pinoHttp({
 }));
 app.use(express.json({ limit: '64kb', strict: true }));
 app.use(express.urlencoded({ extended: false, limit: '16kb', parameterLimit: 100 }));
+
+// Apply cache protections before authentication so rejected requests to protected
+// API routes cannot be cached by browsers or intermediaries.
+app.use('/api/v1', (_request, response, next) => {
+  response.set('Cache-Control', 'no-store');
+  response.set('Pragma', 'no-cache');
+  next();
+});
 
 app.use('/api/v1/health', healthRouter);
 const loginRequestLimiter = rateLimit({
@@ -50,5 +59,6 @@ app.use('/api/v1/auth', authRouter);
 app.use('/api/v1', authenticate);
 app.use('/api/v1/tasks', tasksRouter);
 app.use('/api/v1/categories', categoriesRouter);
+app.use('/api/v1/timetable', timetableRouter);
 app.use(notFoundHandler);
 app.use(errorHandler);

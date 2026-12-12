@@ -5,4 +5,4 @@ zen_root_check
 zen_require_rootless
 zen_verify_db_attachment
 zen_require_db_healthy
-exec "$ZEN_ROOT/scripts/backup-db.sh"
+exec bash "$ZEN_ROOT/scripts/backup-db.sh" "$@"

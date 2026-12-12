@@ -37,6 +37,8 @@ describe('API foundation', () => {
   it('requires authentication before unmatched personal API routes', async () => {
     const response = await fetch(`${baseUrl}/api/v1/missing`);
     expect(response.status).toBe(401);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('pragma')).toBe('no-cache');
     expect(await response.json()).toEqual({ error: { code: 'UNAUTHENTICATED', message: 'Sign in to continue.' } });
   });
 

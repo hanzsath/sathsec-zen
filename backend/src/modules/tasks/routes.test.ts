@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Server } from 'node:http';
 
 const state = vi.hoisted(() => ({
@@ -117,10 +117,16 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  // Keep the API route fixtures on a known Colombo calendar date regardless
+  // of when the test suite runs. Nov 27 begins at 18:30 UTC in Asia/Colombo.
+  vi.setSystemTime(new Date('2026-11-26T18:30:00.000Z'));
   state.tasks.clear(); state.categories.clear(); state.nowTick = 0;
   vi.clearAllMocks();
   cookie = `sathsec_zen_session=${sessionToken}; sathsec_zen_csrf=${csrfToken}`;
 });
+
+afterEach(() => { vi.useRealTimers(); });
 
 afterAll(async () => {
   if (server) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
@@ -186,6 +192,32 @@ describe('authenticated task API', () => {
     const summaryResponse = await fetch(`${baseUrl}/tasks/summary`, { headers: { Cookie: cookie } });
     const { summary } = await summaryResponse.json() as any;
     expect(summary).toMatchObject({ total: 1, pending: 1, overdue: 0, dueToday: 0, upcoming: 0 });
+  });
+
+  it('uses the Asia/Colombo local date for today and upcoming filters at midnight', async () => {
+    expect(new Date().toISOString()).toBe('2026-11-26T18:30:00.000Z');
+    const todayResponse = await fetch(`${baseUrl}/tasks`, { method: 'POST', headers: unsafeHeaders(), body: JSON.stringify({ title: 'Today', deadlineDate: '2026-11-27' }) });
+    const upcomingResponse = await fetch(`${baseUrl}/tasks`, { method: 'POST', headers: unsafeHeaders(), body: JSON.stringify({ title: 'Tomorrow', deadlineDate: '2026-11-28' }) });
+    expect(todayResponse.status).toBe(201);
+    expect(upcomingResponse.status).toBe(201);
+
+    const today = await fetch(`${baseUrl}/tasks?view=today`, { headers: { Cookie: cookie } }).then((response) => response.json() as Promise<any>);
+    const upcoming = await fetch(`${baseUrl}/tasks?view=upcoming`, { headers: { Cookie: cookie } }).then((response) => response.json() as Promise<any>);
+    const summary = await fetch(`${baseUrl}/tasks/summary`, { headers: { Cookie: cookie } }).then((response) => response.json() as Promise<any>);
+    expect(today.items.map((task: any) => task.title)).toEqual(['Today']);
+    expect(upcoming.items.map((task: any) => task.title)).toEqual(['Tomorrow']);
+    expect(summary.summary).toMatchObject({ dueToday: 1, upcoming: 1, overdue: 0 });
+  });
+
+  it('changes overdue status exactly after the inclusive local-day deadline boundary', async () => {
+    vi.setSystemTime(new Date('2026-11-27T18:29:59.999Z'));
+    const response = await fetch(`${baseUrl}/tasks`, { method: 'POST', headers: unsafeHeaders(), body: JSON.stringify({ title: 'Local day end', deadlineDate: '2026-11-27' }) });
+    const { task } = await response.json() as any;
+    expect(task.overdue).toBe(false);
+
+    vi.setSystemTime(new Date('2026-11-27T18:30:00.000Z'));
+    const overdue = await fetch(`${baseUrl}/tasks?view=overdue`, { headers: { Cookie: cookie } }).then((value) => value.json() as Promise<any>);
+    expect(overdue.items.map((item: any) => item.title)).toEqual(['Local day end']);
   });
 
   it('searches by description and derives overdue only for pending dated tasks', async () => {

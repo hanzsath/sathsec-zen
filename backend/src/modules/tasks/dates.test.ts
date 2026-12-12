@@ -14,6 +14,14 @@ describe('task calendar dates', () => {
     expect(localToday('Asia/Colombo', new Date('2026-11-26T19:00:00Z'))).toBe('2026-11-27');
   });
 
+  it('switches local today exactly at the Asia/Colombo and account timezone UTC boundaries', () => {
+    expect(localToday('Asia/Colombo', new Date('2026-11-26T18:29:59.999Z'))).toBe('2026-11-26');
+    expect(localToday('Asia/Colombo', new Date('2026-11-26T18:30:00.000Z'))).toBe('2026-11-27');
+    expect(localToday('UTC', new Date('2026-11-26T23:59:59.999Z'))).toBe('2026-11-26');
+    expect(localToday('UTC', new Date('2026-11-27T00:00:00.000Z'))).toBe('2026-11-27');
+    expect(localToday('Pacific/Auckland', new Date('2026-11-26T11:00:00.000Z'))).toBe('2026-11-27');
+  });
+
   it('rejects invalid calendar dates', () => {
     expect(parseLocalDate('2026-02-30')).toBeNull();
     expect(parseLocalDate('2026-2-03')).toBeNull();

@@ -9,6 +9,10 @@ ZEN_NETWORK="sathsec-zen-net"
 ZEN_VOLUME="sathsec-zen-pgdata"
 ZEN_API_IMAGE="localhost/sathsec-zen-backend:dev"
 ZEN_APP_SECRET="$ZEN_ROOT/infra/secrets/app-password"
+ZEN_DB_UNIT="sathsec-zen-db.service"
+ZEN_API_UNIT="sathsec-zen-api.service"
+
+source "$(dirname "${BASH_SOURCE[0]}")/zen-systemd.sh"
 
 zen_root_check() {
   [[ "$ZEN_ROOT" == "$ZEN_EXPECTED_ROOT" ]] || { echo "Unexpected project path: $ZEN_ROOT" >&2; return 1; }

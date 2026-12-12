@@ -8,7 +8,7 @@ Run project commands from `/var/www/sathsec/sathsec-zen` under the rootless Podm
 | `npm run db:status` or `npm run db:health` | Verify the existing PostgreSQL container, private network and volume attachment are healthy. |
 | `npm run db:start` | Start the existing DB container if stopped; fail if container/network/volume is missing. Never creates or recreates it. |
 | `npm run db:backup` | Create and validate a mode-0600 custom-format backup and checksum. |
-| `npm run db:migrate:status` | Read-only Prisma migration status through the one-shot migration service. |
+| `npm run db:migrate:status` | Read-only status. Verifies a local migrator's complete migration checksums match source before a temporary private-network runner checks the exact Zen database; stale/incomplete inventories fail closed. Never applies migrations. |
 | `npm run db:migrate -- --approved` | Apply reviewed pending migrations. Requires the explicit `--approved` argument; not part of normal startup/deploy. |
 | `npm run api:build` | Build/update the local runtime image tag only. The running API container is unchanged. |
 | `npm run api:start` | Start the existing API container after checking DB health and its port, network and app-secret mount. |
@@ -39,3 +39,7 @@ Podman Compose 1.0.6 must not be used for API force-recreation: its project-wide
 Do not invoke owner commands with `podman-compose run auth-admin bootstrap` or `recover`: Compose overrides the configured command, causing the entrypoint to look for `bootstrap`/`recover` as an executable. Use the npm wrappers above. They dispatch `node dist/cli/admin.js <action>` explicitly and require a TTY.
 
 The API-only deployment script completed successfully in M2.1; it retained the prior API image and verified the DB container, network and volume identities were unchanged. The isolated authentication suite passed 15/15 tests and its temporary resources were removed. See [AUTH-INTEGRATION-TEST-PLAN.md](AUTH-INTEGRATION-TEST-PLAN.md) for coverage and limitations.
+
+## Rootless systemd supervision
+
+The host `podman-restart.service` filters for containers using restart policy `always`; Zen uses `unless-stopped`. The Zen user units are installed, enabled and active, supervising the existing named containers without recreation. Lifecycle npm commands detect and coordinate with them; otherwise they use direct Podman behavior. Installation, activation and rollback history is in [STARTUP-SUPERVISION.md](STARTUP-SUPERVISION.md). Container restart policies were not changed. Host reboot recovery and recovery after database failure remain unverified.

@@ -60,6 +60,24 @@ Priorities are `LOW`, `MEDIUM`, `HIGH`; new task status transitions are Pendingâ
 
 `deadlineDate` is a `YYYY-MM-DD` local calendar date in the account timezone (fallback `Asia/Colombo`). The API stores the deadline instant at the final millisecond of that local date in UTC and returns the same local date as `deadlineDate`. Views `today`, `upcoming` and `overdue` constrain status/deadline and take precedence over an explicit status filter. `today` includes deadlines on today's local date; `upcoming` is pending after local day-end; `overdue` is pending before the current instant. Summary `dueToday` and `upcoming` count pending tasks only. All list sorts have deterministic tie breakers.
 
+## Weekly timetable (M5)
+
+Timetable endpoints are owner-session protected and send `Cache-Control: no-store`. Unsafe requests require the same exact Origin and session-bound CSRF controls as task routes. Activity definitions reuse `Routine` and effective-dated `RoutineVersion`; no occurrence rows are generated. Unknown body/query fields are rejected. IDs are UUIDs and edits/deactivation require `expectedUpdatedAt`.
+
+| Method and path | Contract |
+|---|---|
+| `GET /timetable?date=YYYY-MM-DD&view=week\|day&categoryId=UUID&includeDisabled=true\|false` | Returns `{view,timezone,date,activities,days?,day?,weekStart?,weekEnd?}`. Week is Mondayâ€“Sunday. A `day` view returns a chronological agenda. Definitions include disabled activities by default; active occurrences show enabled rows. Historical occurrences before the archive-local-date boundary may include `archived:true` and are read-only. |
+| `GET /timetable/summary?date=YYYY-MM-DD&categoryId=UUID` | Returns `{summary:{date,timezone,activitiesToday,activitiesThisWeek,scheduledMinutesToday,scheduledMinutesWeek,scheduledHoursToday,scheduledHoursWeek}}`. Counts are scheduled occurrences across the selected local day/week; wall-clock durations are calculated from enabled definitions effective on each local date. |
+| `GET /timetable/current` | Returns `{timezone,date,localTime,current,next}` for the current local date and next enabled occurrence within seven days. |
+| `GET /timetable/:id` | Returns `{activity}` for the owner. |
+| `POST /timetable` | `{title,description?,weekdays,startTime,endTime,categoryId?,color?,enabled?}`; weekdays are ISO 1=Monday through 7=Sunday; times are local `HH:mm`; returns `201 {activity}`. |
+| `PATCH /timetable/:id` | One or more editable fields and required `expectedUpdatedAt`; returns `{activity}`. Stale updates return `409 ACTIVITY_CHANGED`; overlap returns `409 SCHEDULE_OVERLAP`. |
+| `DELETE /timetable/:id` | `{expectedUpdatedAt}`; archives with a server timestamp and returns `204`. Repeated archive requests return `204` idempotently. Archived activities are omitted from normal manager, current/future schedule and summary results, and cannot be updated or re-enabled. Historical calendar queries include the routine only before its archive-local-date boundary; routine versions remain intact. |
+
+The archive timestamp is not client-controlled. First-time archive requests require the current `expectedUpdatedAt`; stale requests return `409 ACTIVITY_CHANGED`. Ordinary updates to archived activities return `409 ACTIVITY_ARCHIVED`. The archive timestamp uses the account timezone only to derive the schedule boundary date; persisted timestamp remains UTC.
+
+Supported colors are a fixed palette validated by the API. End time must be later than start time; overnight activities are rejected. Overlap uses half-open intervals, so adjacent activities are allowed. Disabled activities do not conflict; enabling/editing rechecks conflicts. The server resolves the account timezone (fallback `Asia/Colombo`) for local dates; recurring `time` columns remain wall-clock times, not UTC instants. See `TIMETABLE.md` for version and concurrency semantics.
+
 ## Planned feature routes
 
 The following product routes are not implemented in M2; when added, they inherit authentication from the `/api/v1` catch-all guard:
@@ -67,7 +85,7 @@ The following product routes are not implemented in M2; when added, they inherit
 | Area | Planned routes |
 |---|---|
 | Dashboard | `GET /dashboard?date=YYYY-MM-DD` |
-| Timetable | `/timetable/routines`, `/timetable/week`, `/timetable/day`, occurrence status and exceptions |
+| Timetable | M5 recurring definition CRUD, schedule, summary and current/next endpoints are implemented; dated occurrence status, exceptions and reminders remain future scope. |
 | Water and sleep | `/water/*`, `/sleep/*` entries, summaries, goals and history |
 | Notifications | `/notifications` and preference/read/dismiss operations |
 | Settings and exports | `/settings`, `/exports/json`, and module CSV exports |

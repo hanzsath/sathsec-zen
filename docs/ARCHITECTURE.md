@@ -49,6 +49,8 @@ The browser calls a versioned REST API. Express validates request bodies, query 
 
 The M4 task router mounts after the authenticated `/api/v1` guard. Task services scope every query to the authenticated owner and use strict request schemas. Date-only deadlines are translated between account-local dates (default `Asia/Colombo`) and UTC `timestamptz` end-of-day instants. Updates use `expectedUpdatedAt` conditional writes to reject stale edits. The existing Task/Category database models are reused; no M4 schema changes or migrations are planned.
 
+The M5 timetable router is mounted behind the same authentication guard and uses the existing versioned `Routine`/`RoutineVersion` models plus shared owner categories. API weekdays are ISO Monday-first and converted to the database Sunday-zero representation. Schedule times are local wall-clock values; reporting dates use the account IANA timezone or `Asia/Colombo`. Mutations serialize on an owner-row transaction lock, then validate interval conflicts and category references. No future occurrence rows are materialized by M5. Frontend feature services/hooks and page styling live in `features/timetable/`, with the existing shared UI library and TanStack Query cache invalidation.
+
 Reminder processing should use a backend worker loop with database-backed deduplication keys and transactional inserts. A bounded lookahead computes due reminders; it must tolerate restarts and concurrent worker execution. The dashboard aggregates by requested local date and configured timezone.
 
 ## Recurrence model
