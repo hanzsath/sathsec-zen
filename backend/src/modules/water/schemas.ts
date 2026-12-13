@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { parseLocalDate } from '../tasks/dates.js';
+import { isValidCalendarDate } from '../../shared/tracking-time.js';
 
 export const MAX_WATER_ENTRY_ML = 10_000;
-const localDate = z.string().refine((value) => parseLocalDate(value) !== null, 'Expected a valid YYYY-MM-DD date.');
+const localDate = z.string().refine(isValidCalendarDate, 'Expected a valid YYYY-MM-DD date.');
 const occurredAt = z.iso.datetime({ offset: true });
 const amountMl = z.number().int().min(1).max(MAX_WATER_ENTRY_ML);
 

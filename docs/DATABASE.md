@@ -1,6 +1,6 @@
 # Database schema (M1 foundation, M2 authentication and M4 tasks and M5 timetable)
 
-PostgreSQL 16; Prisma migrations; UUID primary keys where records are externally addressed. Use `timestamptz` for absolute timestamps, `date` for local calendar dates, and PostgreSQL `time` for recurring wall-clock times. Persist instants in UTC and convert at the account's IANA timezone boundary. Use explicit FK delete behavior; preserve history by deactivating/versioning definitions. Index by account-independent owner scope as appropriate and date/time query patterns. Single-user does not justify omitting ownership validation at service boundaries.
+PostgreSQL 16; Prisma migrations; UUID primary keys where records are externally addressed. Use `timestamptz` for absolute timestamps, `date` for local calendar dates, and PostgreSQL `time` for recurring wall-clock times. Persist instants in UTC and use fixed `Asia/Colombo` date/time semantics per AD-010. Existing Task and Timetable paths still read account timezone settings pending M8 alignment; do not silently reinterpret their historical values. Use explicit FK delete behavior; preserve history by deactivating/versioning definitions. Index by account-independent owner scope as appropriate and date/time query patterns. Single-user does not justify omitting ownership validation at service boundaries.
 
 ## Entities
 

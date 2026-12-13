@@ -105,13 +105,13 @@ These decisions define product semantics and constraints. They do not mean the c
 
 ## AD-010 — Fixed application timezone
 
-- **Status:** Owner-approved; Water implementation now uses this policy. It supersedes AD-001's configurable account-timezone behavior.
+- **Status:** Owner-approved; Water uses this policy and M7 adds shared fixed-zone/calendar helpers. Existing Task and Timetable consumers still require M8 alignment. It supersedes AD-001's configurable account-timezone behavior.
 - **Requirement:** Use `Asia/Colombo` as the fixed application timezone across modules. Store actual instants in UTC; interpret user-entered dates and times and daily boundaries in Asia/Colombo; preserve historical local calendar dates. Do not expose timezone switching, timezone filters, DST ambiguity controls, separate timezone goal histories, WaterGoalState, or persistent date high-water tracking.
 - **Context:** The owner is the single user and always uses Sri Lanka time; configurable multi-timezone behavior adds unnecessary complexity.
-- **Consequences:** Water uses the fixed zone and stores its attributed local date. Existing unrelated modules that read configurable account timezone settings still require separately scoped alignment; they were not changed during M6.
+- **Consequences:** Water uses the fixed zone and stores its attributed local date. Shared pure calendar/date-time helpers are available in M7; existing Task and Timetable configurable behavior is intentionally unchanged pending M8.
 - **Affected modules:** Water and future Tasks, Timetable, Sleep, Calendar, Habits, Workouts, Yoga, Dashboard, and Reminders. This checkpoint does not redesign unrelated module implementations.
 - **Future implementation requirements:** Keep UTC timestamps, calculate local days at Sri Lanka midnight, preserve captured local dates where required, and provide explicit owner confirmation for unresolved legacy attribution.
-- **Approval boundary:** The owner explicitly authorized the M6 additive Prisma schema and migration-file preparation. This does not authorize migration execution, database access, backfill, or deployment. Database testing remains separately gated by AD-008.
+- **Approval boundary:** M7 added no schema or migration. Future schema changes, database access, backfills, and deployments require their own authorization; database testing remains separately gated by AD-008.
 
 ## Approved architecture direction
 
@@ -128,12 +128,12 @@ This status records source/doc corrections only; it does not claim production de
 | A01-H01 | Open. Task history and linked recovery require future design/schema work under AD-003/004. |
 | A01-H02 | Open. Occurrence tracking and prospective timetable versioning require future design/schema work under AD-002. |
 | A01-H03 | Documentation predicate corrected to `occurred_at`; any retention operation remains blocked on separate approval, and historical execution is unverified. |
-| A01-M01 | Source implementation complete in M6; migration and PostgreSQL verification remain gated. |
-| A01-M02 | Open/deferred. Database testing requires separate approval under AD-008. |
-| A01-M03 | Source correction present: archived timetable definitions remain visible and read-only; production deployment is not performed here. |
+| A01-M01 | M6 Water source, isolated PostgreSQL verification, production migration/deployment, and owner-reported browser acceptance are complete. |
+| A01-M02 | M6.3 isolated PostgreSQL verification completed under explicit approval; future database-backed tests remain separately gated under AD-008. |
+| A01-M03 | Archived timetable definitions remain visible and read-only; the correction was included in the deployed M6 frontend. |
 | A01-M04 | Open; dashboard work is planned for M15. |
 | A01-M05 | Open; settings and reminders are future work (M16/M17). |
-| A01-M06 | Open; historical timezone semantics are approved, but shared implementation is future work (M7). |
+| A01-M06 | Partially addressed: M7 provides shared calendar/time helpers and Water uses fixed Colombo attribution. Task and Timetable consumers remain for M8. |
 | A01-M07 | Open; source IP is not claimed verified until the proxy boundary is verified (M16/operations review). |
 | A01-M08 | Open; owner-facing session/security history is future M16 work. |
 | A01-L01 | Open/low; reproduce dependency-tree state only in an approved disposable environment. |

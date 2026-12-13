@@ -1,41 +1,38 @@
-import { localDateForInstant, localToday, nextLocalDate, parseLocalDate } from '../tasks/dates.js';
+import { localDateForInstant, localToday } from '../tasks/dates.js';
+import {
+  addCalendarDays,
+  calendarDateLabel,
+  calendarDateValue,
+  isoWeekdayForCalendarDate,
+  mondayOfCalendarWeek,
+} from '../../shared/tracking-time.js';
 
 export const WEEKDAY_LABELS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
-export type IsoWeekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type { IsoWeekday } from '../../shared/tracking-time.js';
+import type { IsoWeekday } from '../../shared/tracking-time.js';
 
 export function dbDate(value: string): Date {
-  const parts = parseLocalDate(value);
-  if (!parts) throw new Error('Invalid local calendar date.');
-  return new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  try {
+    return calendarDateValue(value);
+  } catch {
+    throw new Error('Invalid local calendar date.');
+  }
 }
 
 export function dateKey(value: Date): string {
-  return value.toISOString().slice(0, 10);
+  return calendarDateLabel(value);
 }
 
 export function addLocalDays(value: string, days: number): string {
-  let result = value;
-  if (days < 0) {
-    for (let index = 0; index > days; index -= 1) {
-      const parts = parseLocalDate(result);
-      if (!parts) throw new Error('Invalid local calendar date.');
-      const previous = new Date(Date.UTC(parts.year, parts.month - 1, parts.day - 1));
-      result = previous.toISOString().slice(0, 10);
-    }
-    return result;
-  }
-  for (let index = 0; index < days; index += 1) result = nextLocalDate(result);
-  return result;
+  return addCalendarDays(value, days);
 }
 
 export function isoWeekdayForDate(value: string): IsoWeekday {
-  const date = dbDate(value);
-  const day = date.getUTCDay();
-  return (day === 0 ? 7 : day) as IsoWeekday;
+  return isoWeekdayForCalendarDate(value);
 }
 
 export function mondayOfWeek(value: string): string {
-  return addLocalDays(value, 1 - isoWeekdayForDate(value));
+  return mondayOfCalendarWeek(value);
 }
 
 export function isoWeekdayForInstant(value: Date, timezone: string): IsoWeekday {
@@ -81,4 +78,4 @@ export function dateInRange(value: string, start: Date, end: Date): boolean {
   return key >= dateKey(start) && key <= dateKey(end);
 }
 
-export { localDateForInstant, nextLocalDate, parseLocalDate };
+export { localDateForInstant };

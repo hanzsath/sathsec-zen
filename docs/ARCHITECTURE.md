@@ -61,7 +61,7 @@ The M5 timetable router is mounted behind the same authentication guard and uses
 
 The above describes current M5 behavior. Owner-approved future timetable work (AD-002) must apply definition edits prospectively and preserve explicit occurrences/outcomes; it is not implemented by M5. Archived definitions stay visible as historical information and read-only in the manager.
 
-Water M6 uses fixed `Asia/Colombo` and stored `WaterEntry.localDate` for daily aggregation. The schema migration is prepared but not applied; legacy NULL dates remain unresolved and are excluded from verified daily totals. Goal updates use an integer revision token. See `WATER.md`; database-backed behavior remains unverified.
+Water M6 uses fixed `Asia/Colombo` and stored `WaterEntry.localDate` for daily aggregation. Its fifth migration is applied in production; legacy NULL dates remain unresolved and are excluded from verified daily totals. Goal updates use an integer revision token. See `WATER.md`. M7's shared pure date helpers are in `backend/src/shared/tracking-time.ts`; existing Task and Timetable timezone behavior remains configurable until M8 alignment.
 
 Reminder processing should use a backend worker loop with database-backed deduplication keys and transactional inserts. A bounded lookahead computes due reminders; it must tolerate restarts and concurrent worker execution. The dashboard currently aggregates by requested local date and configured timezone; future behavior follows the fixed `Asia/Colombo` policy in AD-010.
 

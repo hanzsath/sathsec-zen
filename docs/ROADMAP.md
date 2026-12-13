@@ -19,8 +19,8 @@ Milestones after A03 reflect the owner-approved product direction. Future number
 | Checkpoint | Scope and dependencies | Schema / verification / release gates |
 |---|---|---|
 | A03 — Scoped audit remediation | Record AD-001–AD-009; correct retention documentation; keep archived timetable rows visible/read-only; database-free regressions. | No schema. Database-free checks only. No retention execution or deployment. |
-| M6 — Water Tracker | Source/schema preparation, backend/frontend features, database-free verification, M6.3 isolated PostgreSQL verification, and M6.4 production migration/deployment completed. Owner-reported authenticated browser acceptance passed on 2026-12-13. See `WATER.md` and `DEPLOYMENT.md`. | Fifth migration is production-applied; additive schema remains on application rollback. M6.5 release checkpoint is complete; local Git checkpoint is being recorded. |
-| M7 — Shared date/time and tracking foundations | Implement fixed `Asia/Colombo` date/time semantics from AD-010 and shared recurrence/lifecycle conventions before modules depend on them. Align existing configurable-timezone code where separately scoped. | Potential additive schema requires separate design and approval. Database tests/migrations gated. |
+| M6 — Water Tracker | **Released; M6.5 checkpoint `a0fcc4e`.** Source, database-free and isolated PostgreSQL verification, production migration/deployment, and owner-reported authenticated browser acceptance (2026-12-13) are complete. See `WATER.md` and `DEPLOYMENT.md`. | Five migrations applied. Actual backup restoration, host reboot recovery, and database failure recovery remain unverified. |
+| M7 — Shared date/time and tracking foundations | **Source complete; review pending.** Adds reusable date/time helpers and documents shared lifecycle conventions. No schema or UI changes. | Database-free verification only. Existing Task/Timetable configurable-timezone consumers remain for M8. |
 | M8 — Task history, recovery, timetable occurrence tracking | Implement AD-002/003/004; preserve task missed outcomes, linked recovery tasks, prospective routine versions and explicit occurrence results. Depends on M7. | Likely additive outcome/occurrence fields or records; isolated database approval and separate production migration/deployment approval. |
 | M9 — Calisthenics and Yoga | Exercise/pose library and planned versus actual practice with historical template preservation; depends on shared time/occurrence conventions. | Domain-owned schema and typed relationships; design, database, integration, and deployment approvals required. |
 | M10 — Sleep Tracker | Actual sleep periods, naps, corrections, local attribution, planned-versus-actual schedule. Uses M7 time rules; can be refined alongside M9 if dependencies allow. | Review existing models first; additive changes only after approval. No medical scoring. |
@@ -37,13 +37,14 @@ Milestones after A03 reflect the owner-approved product direction. Future number
 
 - **A01-H01 / A01-H02:** remain open until M8 implementation and verification preserve original task outcomes and timetable occurrences.
 - **A01-H03:** documentation query is corrected to `occurred_at`; retention operation remains separately gated and historical execution is unverified.
-- **A01-M01:** goal management is required in M6.1. **A01-M02:** database integration remains deferred pending explicit approval. **A01-M03:** source correction is present but not deployed.
+- **A01-M01:** M6 Water release is complete. **A01-M02:** M6.3 isolated PostgreSQL verification completed under explicit approval. **A01-M03:** archived timetable read-only correction is included in the deployed M6 frontend.
+- **A01-M06:** partially addressed by M7 shared helpers and fixed Water attribution; Task/Timetable alignment remains in M8.
 - **A01-M04–M08:** remain open for the module/operational work above; security-critical proxy verification is not postponed by milestone numbering.
 - **A01-L01–L05 and A01-I01–I04:** remain as recorded in `ARCHITECTURE-DECISIONS.md` until supported evidence closes them.
 
 ## Current stopping point
 
-The working tree contains uncommitted M6 Water source and documentation plus A03 architecture and scoped correction changes. M6 source implementation, database-free verification, isolated PostgreSQL verification, production migration and API/frontend deployment are complete under the fixed Asia/Colombo policy. Owner-reported authenticated browser acceptance passed on 2026-12-13. M6.5 closes the release checkpoint; M7 shared foundations are next.
+M6 is locally checkpointed at `a0fcc4e`; M7 source changes remain uncommitted for review. Owner-reported authenticated browser acceptance passed on 2026-12-13. M8 is next for Task/Timetable timezone alignment, task outcome history, recovery, and timetable occurrence tracking.
 
 ## Milestone reporting
 

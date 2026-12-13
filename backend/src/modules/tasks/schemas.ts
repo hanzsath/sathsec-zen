@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { parseLocalDate } from './dates.js';
+import { isValidCalendarDate } from '../../shared/tracking-time.js';
 
-const dateOnly = z.string().refine((value) => parseLocalDate(value) !== null, 'Expected a valid YYYY-MM-DD date.');
+const dateOnly = z.string().refine(isValidCalendarDate, 'Expected a valid YYYY-MM-DD date.');
 const uuid = z.uuid();
 
 export const createTaskSchema = z.object({

@@ -1,16 +1,24 @@
-import { localDateForInstant, localToday, parseLocalDate } from '../tasks/dates.js';
+import {
+  APPLICATION_TIME_ZONE,
+  calendarDateValue,
+  currentSriLankaDate,
+  sriLankaDateForInstant,
+} from '../../shared/tracking-time.js';
 
-export const WATER_TIMEZONE = 'Asia/Colombo';
+export const WATER_TIMEZONE = APPLICATION_TIME_ZONE;
 
 export function waterLocalDate(instant: Date): string {
-  return localDateForInstant(instant, WATER_TIMEZONE);
+  return sriLankaDateForInstant(instant);
 }
 
 export function waterToday(now = new Date()): string {
-  return localToday(WATER_TIMEZONE, now);
+  return currentSriLankaDate(now);
 }
 
 export function waterDateValue(value: string): Date {
-  if (!parseLocalDate(value)) throw new Error('Invalid Water calendar date.');
-  return new Date(`${value}T00:00:00.000Z`);
+  try {
+    return calendarDateValue(value);
+  } catch {
+    throw new Error('Invalid Water calendar date.');
+  }
 }

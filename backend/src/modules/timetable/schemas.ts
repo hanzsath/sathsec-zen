@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { parseLocalDate } from '../tasks/dates.js';
+import { isValidCalendarDate, parseCalendarTime } from '../../shared/tracking-time.js';
 
 const uuid = z.uuid();
-const dateOnly = z.string().refine((value) => parseLocalDate(value) !== null, 'Expected a valid YYYY-MM-DD date.');
-const localTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Use a valid 24-hour local time.');
+const dateOnly = z.string().refine(isValidCalendarDate, 'Expected a valid YYYY-MM-DD date.');
+const localTime = z.string().refine((value) => parseCalendarTime(value) !== null, 'Use a valid 24-hour local time.');
 const weekday = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6), z.literal(7)]);
 
 export const ACTIVITY_COLORS = ['#A78BFA', '#818CF8', '#34D399', '#38BDF8', '#FBBF24', '#F87171', '#F472B6', '#94A3B8'] as const;
