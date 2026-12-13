@@ -127,7 +127,7 @@ M5.4 used the isolated resources `sathsec-zen-timetable-it-db`, database `sathse
 
 ## Accepted release follow-ups (2026-12-12)
 
-- **Archived historical rows:** the service intentionally returns archived routine information for historical dates, but `ActivityManager` currently renders Edit, Enable/Disable and Delete controls for every `activities` row. The API rejects ordinary mutation of archived rows, so this is a confusing, nonfunctional affordance. A future focused UI correction should render archived management entries read-only; there is no archive management page.
+- **Archived historical rows:** the service returns archived routine information for historical dates with an explicit `archived` flag. The Activity Manager now keeps those entries visible and labels them archived/read-only, without Edit, Enable/Disable, or Delete controls. Backend archive protections remain in place; there is no archive management page.
 - **Archive date semantics:** the existing calendar-day boundary and current-timezone interpretation remain as documented above.
-- **Retention SQL:** `docs/operations/AUTH-DATA-RETENTION.md` filters `security_events.created_at`, but `SecurityEvent` maps its event timestamp to `occurred_at`. Correct and review that query before any retention work. No retention SQL was run as part of this checkpoint.
+- **Retention SQL:** the SecurityEvent model and initial migration use `security_events.occurred_at`; the manual preview in `docs/operations/AUTH-DATA-RETENTION.md` now uses that column and retains the strict older-than-365-days boundary. No retention SQL was executed as part of A03; historical execution status remains unverified. Any execution requires separate owner approval.
 - **Startup supervision:** adoption and API-only recovery were observed, but host reboot recovery and recovery after PostgreSQL failure remain unverified. Preserve these as open checks.

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../services/api';
@@ -119,13 +119,46 @@ describe('TimetablePage', () => {
   it('renders archived historical entries read-only rather than offering an edit action', () => {
     const archivedOccurrence = { ...occurrence, archived: true };
     mocks.response.data.days[3].activities = [archivedOccurrence];
-    mocks.response.data.activities = [activity];
+    mocks.response.data.activities = [{ ...activity, archived: true }];
     mocks.response.data.day.activities = [archivedOccurrence];
     mocks.summary.data.summary.activitiesToday = 0;
     mocks.current.data.current = null;
     render(<TimetablePage />);
     const block = document.querySelector('.timetable-block') as HTMLButtonElement;
     expect(block.disabled).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Focus block' })).toBeTruthy();
+    expect(screen.getByText('Archived · read-only')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Edit Focus block' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Disable' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Enable' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete Focus block from the timetable' })).toBeNull();
+  });
+
+  it('retains management controls for active and disabled non-archived definitions', () => {
+    const disabledActivity = { ...activity, id: 'activity-two', title: 'Rest block', enabled: false };
+    mocks.response.data.activities = [activity, disabledActivity];
+    render(<TimetablePage />);
+    const activeRow = screen.getByRole('heading', { name: 'Focus block' }).closest<HTMLElement>('.timetable-activity-row')!;
+    const disabledRow = screen.getByRole('heading', { name: 'Rest block' }).closest<HTMLElement>('.timetable-activity-row')!;
+    expect(within(activeRow).getByRole('button', { name: 'Disable' })).toBeTruthy();
+    expect(within(disabledRow).getByRole('button', { name: 'Enable' })).toBeTruthy();
+    expect(within(activeRow).getByRole('button', { name: 'Edit' })).toBeTruthy();
+    expect(within(disabledRow).getByRole('button', { name: 'Edit' })).toBeTruthy();
+    expect(within(activeRow).getByRole('button', { name: 'Delete Focus block from the timetable' })).toBeTruthy();
+    expect(within(disabledRow).getByRole('button', { name: 'Delete Rest block from the timetable' })).toBeTruthy();
+  });
+
+  it('keeps historical date navigation and weekly/daily views available', async () => {
+    const user = userEvent.setup();
+    render(<TimetablePage />);
+    const dateInput = screen.getByLabelText('Choose date') as HTMLInputElement;
+    fireEvent.change(dateInput, { target: { value: '2026-11-12' } });
+    expect(dateInput.value).toBe('2026-11-12');
+    await user.click(screen.getByRole('button', { name: 'Previous week' }));
+    expect(dateInput.value).toBe('2026-11-05');
+    expect(screen.getByRole('region', { name: /weekly schedule/i })).toBeTruthy();
+    await user.click(screen.getByRole('tab', { name: 'Daily' }));
+    expect(screen.getByRole('heading', { name: 'Daily agenda' })).toBeTruthy();
   });
 
   it('reports session expiry from an authenticated mutation', async () => {

@@ -78,6 +78,22 @@ The archive timestamp is not client-controlled. First-time archive requests requ
 
 Supported colors are a fixed palette validated by the API. End time must be later than start time; overnight activities are rejected. Overlap uses half-open intervals, so adjacent activities are allowed. Disabled activities do not conflict; enabling/editing rechecks conflicts. The server resolves the account timezone (fallback `Asia/Colombo`) for local dates; recurring `time` columns remain wall-clock times, not UTC instants. See `TIMETABLE.md` for version and concurrency semantics.
 
+## Water log (M6)
+
+All `/water` routes are owner-session protected and private responses use `Cache-Control: no-store`. Mutations require exact Origin and session-bound CSRF checks. Water uses fixed `Asia/Colombo`, independent of `AppSettings.timezone`; timestamp inputs are ISO datetimes with an explicit offset. The server stores UTC `occurredAt` and derives `localDate`. Amounts/goals are positive whole millilitres from 1 through 10,000. Unknown fields are rejected.
+
+| Method and path | Contract |
+|---|---|
+| `GET /water?date=YYYY-MM-DD` | Optional date defaults to today in Asia/Colombo. Returns `{date,timezone,entries,totalMl,entryCount,goal,progressPercent,remainingMl,noGoal}`. The canonical total includes entries with stored `localDate` equal to the selected date. Goal is the latest row effective on or before that date, or `null`; percentage is uncapped and remaining is never negative. |
+| `GET /water/unresolved?cursor=UUID` | Returns up to 100 owner-scoped legacy entries whose `localDate` is null and a `nextCursor`. These entries are excluded from verified daily totals. |
+| `POST /water` | `{amountMl,occurredAt?}`; if omitted, the server records the current instant. The server derives `localDate` in Asia/Colombo and rejects future instants. Returns `201 {entry}`. |
+| `PATCH /water/:id` | Requires `{expectedUpdatedAt,amountMl?,occurredAt?}` and at least one editable value. Amount-only edits preserve `occurredAt` and `localDate`. A timestamp edit derives a new local date; stale update returns `409 WATER_ENTRY_CHANGED`. An unresolved legacy entry must be attributed before its time can be changed. |
+| `DELETE /water/:id` | Requires `{expectedUpdatedAt}`; returns `204`. Missing entries return `404`; stale entries return `409 WATER_ENTRY_CHANGED`. |
+| `POST /water/unresolved/:id/attribute` | `{expectedUpdatedAt,confirmedLocalDate,confirm:true}`. Server recomputes the Colombo date from the preserved UTC instant and requires it to match the confirmed preview. Returns `{entry}`; stale/changed preview returns a safe `409`. |
+| `POST /water/goals/today` | `{effectiveDate,goalMl,expectedApplicableGoal,confirmReplacement}`. Server requires `effectiveDate` to equal current Colombo date. Carried-forward goal changes create a new date row; replacing a goal already effective today requires explicit confirmation and matching `{id,effectiveDate,revision}`. Goal writes use revision compare-and-swap; conflicts return safe `409` codes. |
+
+M6 adds nullable `WaterEntry.localDate` for stable daily attribution and `WaterGoalHistory.revision` for goal concurrency. The additive migration is prepared but has not been executed. Null local dates remain in the unresolved section; no default goal is inferred from `AppSettings.defaultWaterGoalMl`. See `WATER.md` for behavior and verification gates.
+
 ## Planned feature routes
 
 The following product routes are not implemented in M2; when added, they inherit authentication from the `/api/v1` catch-all guard:
@@ -86,7 +102,7 @@ The following product routes are not implemented in M2; when added, they inherit
 |---|---|
 | Dashboard | `GET /dashboard?date=YYYY-MM-DD` |
 | Timetable | M5 recurring definition CRUD, schedule, summary and current/next endpoints are implemented; dated occurrence status, exceptions and reminders remain future scope. |
-| Water and sleep | `/water/*`, `/sleep/*` entries, summaries, goals and history |
+| Water and sleep | M6 implements daily `/water` entry list/create/edit/delete and historical goal lookup; goal settings, charts and reminders remain future scope. `/sleep/*` is not implemented. |
 | Notifications | `/notifications` and preference/read/dismiss operations |
 | Settings and exports | `/settings`, `/exports/json`, and module CSV exports |
 

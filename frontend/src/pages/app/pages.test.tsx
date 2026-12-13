@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -10,6 +10,16 @@ import { SettingsPage } from './SettingsPage';
 import { SleepPage } from './SleepPage';
 import { TimetablePage } from './TimetablePage';
 import { WaterPage } from './WaterPage';
+
+vi.mock('../../features/water/water-hooks', () => ({
+  useWaterDay: () => ({ isPending: true, isError: false, data: undefined, refetch: vi.fn() }),
+  useWaterUnresolved: () => ({ isPending: true, isError: false, data: undefined, refetch: vi.fn() }),
+  useCreateWaterEntry: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateWaterEntry: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useDeleteWaterEntry: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useSetWaterGoal: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useAttributeWaterEntry: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
 
 const auth: AuthContextValue = { account: { id: 'owner', username: 'owner' }, state: 'authenticated', login: async () => {}, logout: async () => {}, initialize: async () => {} };
 function withProviders(children: ReactNode) {

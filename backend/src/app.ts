@@ -10,6 +10,7 @@ import { authRouter } from './modules/auth/routes.js';
 import { authenticate } from './modules/auth/middleware.js';
 import { categoriesRouter, tasksRouter } from './modules/tasks/routes.js';
 import { timetableRouter } from './modules/timetable/routes.js';
+import { waterRouter } from './modules/water/routes.js';
 
 export const app = express();
 
@@ -60,5 +61,6 @@ app.use('/api/v1', authenticate);
 app.use('/api/v1/tasks', tasksRouter);
 app.use('/api/v1/categories', categoriesRouter);
 app.use('/api/v1/timetable', timetableRouter);
+app.use('/api/v1/water', waterRouter);
 app.use(notFoundHandler);
 app.use(errorHandler);

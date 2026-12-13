@@ -245,12 +245,14 @@ model WaterEntry {
   accountId String   @map("account_id") @db.Uuid
   amountMl  Int      @map("amount_ml")
   occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  localDate DateTime? @map("local_date") @db.Date
   note      String?
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
   @@index([accountId, occurredAt])
+  @@index([accountId, localDate, occurredAt])
   @@map("water_entries")
 }
 
@@ -259,6 +261,7 @@ model WaterGoalHistory {
   accountId String   @map("account_id") @db.Uuid
   effectiveDate DateTime @map("effective_date") @db.Date
   goalMl    Int      @map("goal_ml")
+  revision  Int      @default(1)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 

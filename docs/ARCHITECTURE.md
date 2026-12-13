@@ -1,5 +1,13 @@
 # Architecture
 
+## Approved baseline
+
+Owner-approved product and data semantics are listed in [ARCHITECTURE-DECISIONS.md](ARCHITECTURE-DECISIONS.md). The target remains a single-owner modular monolith with PostgreSQL and domain-owned models. Share date/time utilities and recurrence/lifecycle conventions, but preserve strong module-specific relationships. Keep definitions, planned occurrences, actual execution, outcomes, and recovery links distinct where relevant. Calendar and dashboard views aggregate canonical records. This is an approved direction, not a claim that the shared tracking foundation or future module schema exists.
+
+Use UTC for actual instants and fixed `Asia/Colombo` local dates/wall-clock values for calendar attribution and recurrence, per AD-010. Preserve historical local dates. Do not expose timezone switching. Some existing code still reads configured account timezone settings and requires later alignment; this target policy is not a claim that those implementations have already changed. Database changes and all database-backed tests remain separately gated. See AD-001, AD-008, and AD-010.
+
+Do not introduce a universal polymorphic activity table, general activity audit log, additional database, microservice, queue, or scheduler without a concrete requirement and separate review. Meal Tracker and the other items listed under AD-009 are excluded.
+
 ## Proposed topology
 
 ```text
@@ -47,11 +55,15 @@ The browser holds only the CSRF token in memory. Same-origin API requests carry 
 
 The browser calls a versioned REST API. Express validates request bodies, query parameters and path IDs with Zod, authenticates the session, then invokes module services. Prisma 7 uses `@prisma/adapter-pg` and node-postgres. A centralized error boundary emits stable JSON errors without stack traces or secrets in production. Mutations return canonical records and the frontend invalidates affected query keys.
 
-The M4 task router mounts after the authenticated `/api/v1` guard. Task services scope every query to the authenticated owner and use strict request schemas. Date-only deadlines are translated between account-local dates (default `Asia/Colombo`) and UTC `timestamptz` end-of-day instants. Updates use `expectedUpdatedAt` conditional writes to reject stale edits. The existing Task/Category database models are reused; no M4 schema changes or migrations are planned.
+The M4 task router mounts after the authenticated `/api/v1` guard. Task services scope every query to the authenticated owner and use strict request schemas. Date-only deadlines are currently translated between configured account-local dates and UTC `timestamptz` end-of-day instants; this existing behavior requires later alignment to fixed `Asia/Colombo` under AD-010. Updates use `expectedUpdatedAt` conditional writes to reject stale edits. The existing Task/Category database models are reused; no M4 schema changes or migrations are planned.
 
-The M5 timetable router is mounted behind the same authentication guard and uses the existing versioned `Routine`/`RoutineVersion` models plus shared owner categories. API weekdays are ISO Monday-first and converted to the database Sunday-zero representation. Schedule times are local wall-clock values; reporting dates use the account IANA timezone or `Asia/Colombo`. Mutations serialize on an owner-row transaction lock, then validate interval conflicts and category references. No future occurrence rows are materialized by M5. Frontend feature services/hooks and page styling live in `features/timetable/`, with the existing shared UI library and TanStack Query cache invalidation.
+The M5 timetable router is mounted behind the same authentication guard and uses the existing versioned `Routine`/`RoutineVersion` models plus shared owner categories. API weekdays are ISO Monday-first and converted to the database Sunday-zero representation. Schedule times are local wall-clock values; reporting dates currently use the account IANA timezone or `Asia/Colombo`; this existing behavior requires later alignment to fixed `Asia/Colombo` under AD-010. Mutations serialize on an owner-row transaction lock, then validate interval conflicts and category references. No future occurrence rows are materialized by M5. Frontend feature services/hooks and page styling live in `features/timetable/`, with the existing shared UI library and TanStack Query cache invalidation.
 
-Reminder processing should use a backend worker loop with database-backed deduplication keys and transactional inserts. A bounded lookahead computes due reminders; it must tolerate restarts and concurrent worker execution. The dashboard aggregates by requested local date and configured timezone.
+The above describes current M5 behavior. Owner-approved future timetable work (AD-002) must apply definition edits prospectively and preserve explicit occurrences/outcomes; it is not implemented by M5. Archived definitions stay visible as historical information and read-only in the manager.
+
+Water M6 uses fixed `Asia/Colombo` and stored `WaterEntry.localDate` for daily aggregation. The schema migration is prepared but not applied; legacy NULL dates remain unresolved and are excluded from verified daily totals. Goal updates use an integer revision token. See `WATER.md`; database-backed behavior remains unverified.
+
+Reminder processing should use a backend worker loop with database-backed deduplication keys and transactional inserts. A bounded lookahead computes due reminders; it must tolerate restarts and concurrent worker execution. The dashboard currently aggregates by requested local date and configured timezone; future behavior follows the fixed `Asia/Colombo` policy in AD-010.
 
 ## Recurrence model
 

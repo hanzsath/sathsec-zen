@@ -34,7 +34,7 @@ M4 task and category operations are scoped by the authenticated account ID from 
 
 ## Events and retention
 
-Security events cover owner bootstrap, successful/failed login, temporary restrictions, logout, password changes/recovery and session revocation. They retain only account linkage, event name, session identifiers where needed, and hashed account/IP scope keys. Never store passwords, raw tokens, cookies or authorization headers. Retain events for 365 days, then delete older records during reviewed maintenance; expired/revoked sessions and expired login-attempt rows have scoped proposed retention in `docs/operations/AUTH-DATA-RETENTION.md`. No cleanup was run and automated retention scheduling is not implemented.
+Security events cover owner bootstrap, successful/failed login, temporary restrictions, logout, password changes/recovery and session revocation. They retain only account linkage, event name, session identifiers where needed, and hashed account/IP scope keys. Never store passwords, raw tokens, cookies or authorization headers. Retain events for 365 days, then delete older records during reviewed maintenance; expired/revoked sessions and expired login-attempt rows have scoped proposed retention in `docs/operations/AUTH-DATA-RETENTION.md`. Automated retention scheduling is not implemented; historical cleanup execution status is not independently verified in this source review.
 
 Backups contain personal data: keep them mode 0600, encrypted and access-controlled off-host according to a future retention policy. Restore only into a separately approved isolated verification database/container. Never restore into the live database without explicit approval.
 

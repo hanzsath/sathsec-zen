@@ -1,8 +1,8 @@
 # Authentication data retention and maintenance
 
-This is a proposed manual maintenance policy; no cleanup job is scheduled and no cleanup has been run.
+This is a proposed manual maintenance policy; no cleanup job is scheduled. A01/A02 audit work did not execute retention SQL; historical execution status is not independently verified.
 
-**Schema follow-up (2026-12-12):** the security-event timestamp is `SecurityEvent.occurredAt`, mapped to `security_events.occurred_at` in Prisma. The preview query below currently refers to `created_at`; correct and review it before any retention operation. No retention SQL has been executed.
+**Schema follow-up:** the security-event timestamp is `SecurityEvent.occurredAt`, mapped to `security_events.occurred_at` in Prisma. The security-event preview below uses that column. Do not execute this preview or any cleanup without separate owner approval.
 
 - **Sessions:** delete only rows whose absolute expiry is more than 30 days old, or whose revocation timestamp is more than 30 days old. This keeps recently expired/revoked device history available for review.
 - **Login attempts:** delete a restriction row once `restricted_until` is more than one day old; delete non-restricted counters after `updated_at` is more than 30 days old. Active restrictions are always retained.
@@ -25,7 +25,7 @@ WHERE (restricted_until IS NOT NULL AND restricted_until < now() - interval '1 d
 
 SELECT 'security_events' AS kind, count(*)
 FROM security_events
-WHERE created_at < now() - interval '365 days';
+WHERE occurred_at < now() - interval '365 days';
 ```
 
-After separate approval, use these same predicates inside `BEGIN`/`COMMIT`; first verify current database identity and record before/after counts. No such command is wired into application startup or API deployment.
+The strict `<` boundary selects events older than 365 days; events exactly at the cutoff and newer remain. This predicate is scoped only to `security_events` and does not affect sessions, login attempts, or personal activity records. It is a read-only count preview. Any DELETE requires separate explicit owner approval, a fresh verified backup, confirmed database identity, reviewed exact predicates, and recorded before/after counts. No such cleanup is wired into application startup or API deployment.
