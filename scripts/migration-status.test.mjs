@@ -24,8 +24,8 @@ const candidate = (tag, id, actualInventory = inventory) => ({
 
 test('source migration inventory contains the complete current chain and SQL checksums', () => {
   const actual = sourceInventory();
-  assert.equal(actual.migrations.length, 5);
-  assert.equal(actual.migrations.at(-1).name, '20261213100000_water_local_date_goal_revision');
+  assert.equal(actual.migrations.length, 6);
+  assert.equal(actual.migrations.at(-1).name, '20261214100000_task_history_timetable_execution');
   assert.ok(actual.migrations.every((migration) => /^[a-f0-9]{64}$/.test(migration.sha256)));
   assert.ok(/^[a-f0-9]{64}$/.test(actual.lockSha256));
 });

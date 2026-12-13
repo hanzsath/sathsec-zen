@@ -9,18 +9,22 @@ const mocks = vi.hoisted(() => ({
   response: null as any,
   summary: null as any,
   current: null as any,
+  execution: null as any,
   categories: null as any,
-  createMutate: vi.fn(), updateMutate: vi.fn(), removeMutate: vi.fn(), refetch: vi.fn(),
+  createMutate: vi.fn(), updateMutate: vi.fn(), removeMutate: vi.fn(), recordMutate: vi.fn(), updateOccurrenceMutate: vi.fn(), refetch: vi.fn(),
 }));
 
 vi.mock('./timetable-hooks', () => ({
   useTimetable: () => mocks.response,
   useTimetableSummary: () => mocks.summary,
   useCurrentAndNext: () => mocks.current,
+  useDailyExecution: () => mocks.execution,
   useActivityCategories: () => mocks.categories,
   useCreateActivity: () => ({ mutate: mocks.createMutate, isPending: false }),
   useUpdateActivity: () => ({ mutate: mocks.updateMutate, isPending: false }),
   useRemoveActivity: () => ({ mutate: mocks.removeMutate, isPending: false }),
+  useRecordExecution: () => ({ mutate: mocks.recordMutate, isPending: false }),
+  useUpdateExecution: () => ({ mutate: mocks.updateOccurrenceMutate, isPending: false }),
 }));
 
 const activity = {
@@ -42,12 +46,13 @@ function setLoadedResponse() {
     scheduledMinutesWeek: 120, scheduledHoursToday: 1, scheduledHoursWeek: 2,
   } } };
   mocks.current = { data: { timezone: 'Asia/Colombo', date: '2026-11-26', localTime: '09:30', current: occurrence, next: null } };
+  mocks.execution = { isPending: false, isError: false, refetch: mocks.refetch, data: { date: '2026-11-26', timezone: 'Asia/Colombo', activities: [] } };
   mocks.categories = { isError: false, data: { items: [] }, refetch: mocks.refetch };
 }
 
 beforeEach(() => {
   setLoadedResponse();
-  mocks.createMutate.mockReset(); mocks.updateMutate.mockReset(); mocks.removeMutate.mockReset(); mocks.refetch.mockReset();
+  mocks.createMutate.mockReset(); mocks.updateMutate.mockReset(); mocks.removeMutate.mockReset(); mocks.recordMutate.mockReset(); mocks.updateOccurrenceMutate.mockReset(); mocks.refetch.mockReset();
 });
 
 describe('TimetablePage', () => {
@@ -70,6 +75,15 @@ describe('TimetablePage', () => {
     expect(screen.getByRole('heading', { name: 'Daily agenda' })).toBeTruthy();
     expect(screen.getAllByText('In progress').length).toBeGreaterThan(0);
     expect(screen.getByText('Quiet work')).toBeTruthy();
+  });
+
+  it('records an explicit daily outcome from the execution view', async () => {
+    mocks.execution.data.activities = [{ id: null, routineId: activity.id, versionId: activity.versionId, occurrenceDate: '2026-11-26', scheduledDate: '2026-11-26', title: activity.title, legacyTitleFallback: false, startTime: '09:00', endTime: '10:00', plannedMinutes: 60, status: 'PENDING', recorded: false, actualStartAt: null, actualEndAt: null, actualMinutes: null, outcomeRecordedAt: null, notes: null, updatedAt: null, elapsedUnrecorded: true }];
+    const user = userEvent.setup(); render(<TimetablePage />);
+    await user.click(screen.getByRole('tab', { name: 'Daily' }));
+    expect(await screen.findByRole('heading', { name: 'Daily execution' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Record outcome' }));
+    expect(mocks.recordMutate).toHaveBeenCalledWith(expect.objectContaining({ versionId: activity.versionId, occurrenceDate: '2026-11-26', scheduledDate: '2026-11-26', status: 'COMPLETED' }), expect.any(Object));
   });
 
   it('shows an honest empty state when there are no recurring activities', () => {

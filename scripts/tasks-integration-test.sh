@@ -141,10 +141,10 @@ test_db_id="$(podman inspect --format '{{.Id}}' "$DB_CONTAINER")"
 [[ "$(podman inspect --format '{{range .Mounts}}{{if .Name}}{{.Name}} {{.Destination}}{{end}}{{end}}' "$DB_CONTAINER")" == "$DB_VOLUME /var/lib/postgresql/data" ]] || { echo 'Task test PostgreSQL volume identity is unexpected.' >&2; exit 1; }
 
 for attempt in $(seq 1 60); do
-  [[ "$(podman inspect --format '{{.State.Health.Status}}' "$DB_CONTAINER" 2>/dev/null || true)" == healthy ]] && break
+  podman exec "$DB_CONTAINER" pg_isready -U sathsec_zen_tasks_it_admin -d "$DB_NAME" >/dev/null 2>&1 && break
   sleep 2
 done
-[[ "$(podman inspect --format '{{.State.Health.Status}}' "$DB_CONTAINER")" == healthy ]] || { echo 'Isolated task PostgreSQL failed its health check.' >&2; exit 1; }
+podman exec "$DB_CONTAINER" pg_isready -U sathsec_zen_tasks_it_admin -d "$DB_NAME" >/dev/null 2>&1 || { echo 'Isolated task PostgreSQL is not accepting connections.' >&2; exit 1; }
 
 podman run --rm --name "$RUNNER_CONTAINER" --network "$DB_NETWORK" --memory=1g --cpus=1.0 \
   --label "$PROJECT_LABEL" --label "$TEST_LABEL" \

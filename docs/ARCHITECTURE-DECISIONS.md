@@ -145,3 +145,7 @@ This status records source/doc corrections only; it does not claim production de
 | A01-I02 | Informational; bundle observation only. |
 | A01-I03 | Informational; excluded models/features remain out of scope. |
 | A01-I04 | Informational; audit artifacts remain preserved. |
+
+## M8 implementation status (2026-12-13)
+
+M7 was locally committed at `c56be26100cfb168af6325d93f0aeaecbc71ffd0`. M8 source implementation and database-free verification are complete: 80 backend, 65 frontend and 37 operations tests pass. Source work adds task outcome snapshots and correction links, task recovery links/archive metadata, and timetable occurrence snapshots/actual-time fields in one additive sixth migration. No M8 migration has run; PostgreSQL constraints/concurrency remain unverified. M8 does not change the approved AD-001–AD-010 product meanings. Timetable outcome corrections currently replace the occurrence's active outcome after explicit confirmation; there is no separate immutable correction-history model in this schema.

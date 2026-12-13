@@ -11,7 +11,9 @@ export DATABASE_URL="postgresql://sathsec_zen_timetable_it_runtime:${runtime_pas
 export DIRECT_URL="$DATABASE_URL"
 bootstrap_password="$(cat /run/secrets/timetable_it_bootstrap_password)"
 export ZEN_TIMETABLE_IT_BOOTSTRAP_URL="postgresql://sathsec_zen_timetable_it_bootstrap:${bootstrap_password}@sathsec-zen-timetable-it-db:5432/sathsec_zen_timetable_it?schema=public"
-unset runtime_password bootstrap_password
+migrator_password="$(cat /run/secrets/timetable_it_migrator_password)"
+export ZEN_TIMETABLE_IT_FIXTURE_URL="postgresql://sathsec_zen_timetable_it_migrator:${migrator_password}@sathsec-zen-timetable-it-db:5432/sathsec_zen_timetable_it?schema=public"
+unset runtime_password bootstrap_password migrator_password
 node /run/timetable-it-db-preflight.mjs runtime
 node /run/timetable-it-db-preflight.mjs bootstrap
 npm run test:integration:timetable -w backend -- --reporter=dot

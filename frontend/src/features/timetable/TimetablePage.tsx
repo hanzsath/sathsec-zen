@@ -2,8 +2,8 @@ import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { AlertCircle, ArrowLeft, ArrowRight, CalendarDays, Clock3, Plus, RotateCcw, X } from 'lucide-react';
 import { ApiError } from '../../services/api';
 import { Badge, Button, Card, Checkbox, ConfirmDialog, EmptyState, ErrorState, IconButton, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, Toast } from '../../components/ui/ui';
-import { ACTIVITY_COLORS, fetchActivity, WEEKDAYS, type Activity, type ActivityColor, type ActivityInput, type IsoWeekday, type Occurrence } from './timetable-api';
-import { useActivityCategories, useCreateActivity, useCurrentAndNext, useRemoveActivity, useTimetable, useTimetableSummary, useUpdateActivity } from './timetable-hooks';
+import { ACTIVITY_COLORS, fetchActivity, WEEKDAYS, type Activity, type ActivityColor, type ActivityInput, type ExecutionOccurrence, type IsoWeekday, type Occurrence } from './timetable-api';
+import { useActivityCategories, useCreateActivity, useCurrentAndNext, useDailyExecution, useRecordExecution, useRemoveActivity, useTimetable, useTimetableSummary, useUpdateActivity, useUpdateExecution } from './timetable-hooks';
 import './timetable.css';
 
 function localDate(timezone = 'Asia/Colombo'): string {
@@ -30,6 +30,36 @@ function durationLabel(totalMinutes: number): string {
   const hours = Math.floor(totalMinutes / 60); const remainder = totalMinutes % 60;
   if (!hours) return `${remainder} min`;
   return remainder ? `${hours}h ${remainder}m` : `${hours}h`;
+}
+function sriLankaInstant(value: string): string | null {
+  if (!value) return null;
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(value);
+  if (!match) return null;
+  return new Date(Date.parse(`${match[1]}T${match[2]}:00Z`) - 330 * 60_000).toISOString();
+}
+function sriLankaLocalInput(value: string | null): string {
+  if (!value) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value));
+  const fields = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${fields.year}-${fields.month}-${fields.day}T${fields.hour}:${fields.minute}`;
+}
+function ExecutionCard({ item, onSave, pending }: { item: ExecutionOccurrence; onSave: (item: ExecutionOccurrence, values: { status: 'COMPLETED' | 'MISSED' | 'SKIPPED'; actualStartAt: string | null; actualEndAt: string | null; notes: string | null }) => void; pending: boolean }) {
+  const [status, setStatus] = useState<'COMPLETED' | 'MISSED' | 'SKIPPED'>(item.status === 'PENDING' || item.status === 'CANCELLED' ? 'COMPLETED' : item.status);
+  const [start, setStart] = useState(() => sriLankaLocalInput(item.actualStartAt)); const [end, setEnd] = useState(() => sriLankaLocalInput(item.actualEndAt)); const [notes, setNotes] = useState(item.notes ?? '');
+  if (item.exceptionCancelled) return <Card className="timetable-execution-card"><div><h3>{item.title}</h3><p>Planned {item.startTime}–{item.endTime} · {durationLabel(item.plannedMinutes)}</p><Badge>Cancelled by schedule exception</Badge></div></Card>;
+  return <Card className="timetable-execution-card">
+    <div><h3>{item.title}{item.legacyTitleFallback && <small> · current title shown for legacy occurrence</small>}</h3><p>Planned {item.startTime}–{item.endTime} · {durationLabel(item.plannedMinutes)}</p>
+      {item.elapsedUnrecorded && <Badge tone="warning">Elapsed · outcome not recorded</Badge>}
+      {item.recorded && <Badge tone={item.status === 'COMPLETED' ? 'success' : item.status === 'MISSED' ? 'warning' : 'neutral'}>{item.status}{item.actualMinutes != null ? ` · actual ${durationLabel(item.actualMinutes)}` : ''}</Badge>}
+    </div>
+    <div className="timetable-execution-card__form">
+      <Select label={`Outcome for ${item.title}`} value={status} onChange={(event) => setStatus(event.target.value as typeof status)}><option value="COMPLETED">Completed</option><option value="MISSED">Missed</option><option value="SKIPPED">Skipped</option></Select>
+      <Input label="Actual start (Sri Lanka time)" type="datetime-local" value={start} onChange={(event) => setStart(event.target.value)} />
+      <Input label="Actual end (Sri Lanka time)" type="datetime-local" value={end} onChange={(event) => setEnd(event.target.value)} />
+      <Input label="Notes" value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={4000} />
+      <Button variant="secondary" disabled={pending || (Boolean(start) && !sriLankaInstant(start)) || (Boolean(end) && !sriLankaInstant(end))} onClick={() => onSave(item, { status, actualStartAt: sriLankaInstant(start), actualEndAt: sriLankaInstant(end), notes: notes.trim() || null })}>{pending ? 'Saving…' : item.recorded ? 'Correct outcome' : 'Record outcome'}</Button>
+    </div>
+  </Card>;
 }
 function apiMessage(error: unknown): string {
   if (error instanceof ApiError && error.code === 'SCHEDULE_OVERLAP') return 'This activity overlaps another enabled activity on one of the selected weekdays.';
@@ -147,10 +177,12 @@ export function TimetablePage() {
   const timetable = useTimetable({ view, date, ...(categoryId ? { categoryId } : {}) });
   const summary = useTimetableSummary(date, categoryId || undefined);
   const current = useCurrentAndNext();
+  const execution = useDailyExecution(date);
   const categories = useActivityCategories();
   const createMutation = useCreateActivity();
   const updateMutation = useUpdateActivity();
   const removeMutation = useRemoveActivity();
+  const recordOccurrenceMutation = useRecordExecution(); const updateOccurrenceMutation = useUpdateExecution();
   const pendingMutation = updateMutation.isPending || createMutation.isPending || removeMutation.isPending;
   useEffect(() => {
     if (!dateTouched && current.data?.date) setDate(current.data.date);
@@ -199,6 +231,18 @@ export function TimetablePage() {
     });
   }
   function moveDate(direction: number) { setDateTouched(true); setDate((value) => dateOffset(value, direction * (view === 'week' ? 7 : 1))); }
+  function saveOutcome(item: ExecutionOccurrence, values: { status: 'COMPLETED' | 'MISSED' | 'SKIPPED'; actualStartAt: string | null; actualEndAt: string | null; notes: string | null }) {
+    if (item.recorded && !window.confirm('Replace this recorded outcome? The routine plan and scheduled occurrence remain unchanged.')) return;
+    if (!item.recorded) {
+      recordOccurrenceMutation.mutate({ versionId: item.versionId, occurrenceDate: item.occurrenceDate, scheduledDate: item.scheduledDate, startTime: item.startTime, endTime: item.endTime, ...values }, {
+        onSuccess: () => setNotice('Timetable outcome recorded.'), onError: (error) => setNotice(apiMessage(error)),
+      });
+    } else if (item.id && item.updatedAt) {
+      updateOccurrenceMutation.mutate({ id: item.id, values: { expectedUpdatedAt: item.updatedAt, ...values, confirmCorrection: true } }, {
+        onSuccess: () => setNotice('Timetable outcome corrected. The original plan remains preserved.'), onError: (error) => setNotice(apiMessage(error)),
+      });
+    }
+  }
   function changeDate(value: string) { setDateTouched(true); setDate(value); }
   const rangeText = view === 'week' && timetable.data?.weekStart && timetable.data.weekEnd
     ? `${formatDate(timetable.data.weekStart, timetable.data.timezone)} – ${formatDate(timetable.data.weekEnd, timetable.data.timezone, { month: 'short', day: 'numeric', year: 'numeric' })}`
@@ -224,13 +268,17 @@ export function TimetablePage() {
     </Card>
 
     {pageError ? <ErrorState title="Your timetable could not be loaded" description="Check your connection and retry." onRetry={() => { void timetable.refetch(); void summary.refetch(); void categories.refetch(); }} /> : timetable.isPending ? <Card className="timetable-loading"><Skeleton label="Loading timetable" /></Card> : timetable.data && <>
-      {timetable.data.activities.length === 0 ? <Card className="timetable-empty"><EmptyState title="Your week is open" description="Create a recurring activity to start shaping a weekly rhythm." icon={<CalendarDays size={20} aria-hidden="true" />} /></Card> : view === 'week' && timetable.data.days ? <>
+      {timetable.data.activities.length === 0 && view === 'week' ? <Card className="timetable-empty"><EmptyState title="Your week is open" description="Create a recurring activity to start shaping a weekly rhythm." icon={<CalendarDays size={20} aria-hidden="true" />} /></Card> : view === 'week' && timetable.data.days ? <>
         <div className="timetable-grid-heading"><h2>Weekly rhythm</h2><span>Times shown in {timetable.data.timezone}</span></div>
         <WeeklyGrid days={timetable.data.days} today={activeCurrentDate} localTime={current.data?.localTime} onEdit={openEdit} />
       </> : selectedDay && <>
         <div className="timetable-grid-heading"><h2>Daily agenda</h2><span>{WEEKDAYS[selectedDay.weekday - 1]!.label} · {timetable.data.timezone}</span></div>
         <div className="timetable-day-picker">{WEEKDAYS.map((weekday) => <Button key={weekday.value} variant={weekday.value === selectedDay.weekday ? 'primary' : 'ghost'} onClick={() => changeDate(dateOffset(date, weekday.value - isoWeekday(date)))}>{weekday.label}</Button>)}</div>
         <DailyAgenda day={selectedDay} current={current.data?.current ?? null} next={current.data?.next ?? null} onEdit={openEdit} />
+        <section className="timetable-execution" aria-labelledby="execution-heading">
+          <div className="timetable-grid-heading"><h2 id="execution-heading">Daily execution</h2><span>Planned activities are calculated on demand; outcomes are saved explicitly.</span></div>
+          {execution.isPending ? <Card className="timetable-loading"><Skeleton label="Loading daily execution" /></Card> : execution.isError ? <ErrorState title="Daily execution could not be loaded" description="Try again to refresh this date." onRetry={() => void execution.refetch()} /> : execution.data?.activities.length ? execution.data.activities.map((item) => <ExecutionCard key={`${item.routineId}-${item.occurrenceDate}-${item.scheduledDate}`} item={item} pending={recordOccurrenceMutation.isPending || updateOccurrenceMutation.isPending} onSave={saveOutcome} />) : <Card className="timetable-agenda-empty"><EmptyState icon={<CalendarDays size={20} aria-hidden="true" />} title="No scheduled activities" description="There are no recurring activities for this date." /></Card>}
+        </section>
       </>}
 
       <section className="timetable-manager" aria-labelledby="timetable-activities-heading">
@@ -239,7 +287,7 @@ export function TimetablePage() {
       </section>
     </>}
 
-    <p className="timetable-time-note"><Clock3 size={15} aria-hidden="true" />Recurring times follow your configured timezone. Activities cannot cross midnight.</p>
+    <p className="timetable-time-note"><Clock3 size={15} aria-hidden="true" />Dates and recurring times use fixed Asia/Colombo time. Actual sessions may cross midnight.</p>
     {showForm && <ActivityForm activity={editing} categories={categories.data?.items ?? []} onClose={closeForm} onSubmit={save} loading={pendingMutation} error={mutationError} />}
     <ConfirmDialog open={!!deleting} title="Delete this activity?" description="It will be removed from your timetable. Its historical schedule information will be preserved." confirmLabel="Delete activity" danger onClose={() => setDeleting(null)} onConfirm={confirmDelete} />
     {notice && <Toast message={notice} onDismiss={() => setNotice('')} />}

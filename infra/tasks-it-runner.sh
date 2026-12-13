@@ -11,6 +11,7 @@ export DATABASE_URL="postgresql://sathsec_zen_tasks_it_migrator:${migrator_passw
 export DIRECT_URL="$DATABASE_URL"
 node /run/tasks-it-db-preflight.mjs migrator
 npx prisma migrate deploy --schema backend/prisma/schema.prisma
+export ZEN_TASKS_IT_FIXTURE_URL="$DATABASE_URL"
 
 app_password="$(cat /run/secrets/tasks_it_app_password)"
 unset migrator_password

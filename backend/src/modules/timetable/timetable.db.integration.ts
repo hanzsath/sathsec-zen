@@ -34,6 +34,7 @@ const fixedToday = localDateForNow(fixedNow, 'Asia/Colombo');
 
 let prisma: PrismaClient;
 let bootstrapPool: InstanceType<typeof Pool>;
+let fixturePool: InstanceType<typeof Pool>;
 let server: Server;
 let baseUrl = '';
 let accountId = '';
@@ -90,7 +91,10 @@ async function assertIsolatedDatabase(): Promise<void> {
 }
 
 async function clearSyntheticRecords(): Promise<void> {
-  await prisma.routineOccurrence.deleteMany();
+  await fixturePool.query('DELETE FROM task_outcome_history');
+  await fixturePool.query('DELETE FROM tasks WHERE recovery_of_task_id IS NOT NULL');
+  await fixturePool.query('DELETE FROM tasks');
+  await fixturePool.query('DELETE FROM routine_occurrences');
   await prisma.routineException.deleteMany();
   await prisma.routineVersion.deleteMany();
   await prisma.task.deleteMany();
@@ -131,6 +135,11 @@ beforeAll(async () => {
   const database = await import('../../db/prisma.js');
   prisma = database.prisma;
   bootstrapPool = new Pool({ connectionString: bootstrapUrl.toString(), max: 2, connectionTimeoutMillis: 5000 });
+  const fixtureUrl = new URL(process.env.ZEN_TIMETABLE_IT_FIXTURE_URL ?? '');
+  if (fixtureUrl.hostname !== expectedHost || fixtureUrl.port !== '5432' || fixtureUrl.pathname !== `/${expectedDatabase}` || decodeURIComponent(fixtureUrl.username) !== 'sathsec_zen_timetable_it_migrator') throw new Error('Refusing timetable fixture cleanup: migrator URL is not the isolated test database.');
+  fixturePool = new Pool({ connectionString: fixtureUrl.toString(), max: 1, connectionTimeoutMillis: 5000 });
+  const fixtureIdentity = await fixturePool.query(`SELECT current_database() AS database, current_user AS role, shobj_description(oid, 'pg_database') AS marker FROM pg_database WHERE datname=current_database()`);
+  if (fixtureIdentity.rows[0]?.database !== expectedDatabase || fixtureIdentity.rows[0]?.role !== 'sathsec_zen_timetable_it_migrator' || fixtureIdentity.rows[0]?.marker !== expectedMarker) throw new Error('Refusing timetable fixture cleanup: isolated migrator identity check failed.');
   await prisma.$connect();
   await assertIsolatedDatabase();
   ({ app } = await import('../../app.js'));
@@ -151,6 +160,7 @@ beforeEach(async () => {
 afterAll(async () => {
   if (prisma && isolatedDatabaseVerified) await clearSyntheticRecords();
   if (bootstrapPool) await bootstrapPool.end();
+  if (fixturePool) await fixturePool.end();
   if (prisma) await prisma.$disconnect();
   if (server) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 });
@@ -166,6 +176,9 @@ function patchActivity(id: string, expectedUpdatedAt: string, changes: Record<st
 }
 function deleteActivity(id: string, expectedUpdatedAt: string) {
   return fetch(`${baseUrl}/timetable/${id}`, { method: 'DELETE', headers: headers(true), body: JSON.stringify({ expectedUpdatedAt }) });
+}
+function recordOccurrence(input: Record<string, unknown>) {
+  return fetch(`${baseUrl}/timetable/occurrences`, { method: 'POST', headers: headers(true), body: JSON.stringify(input) });
 }
 async function makeActivity(input: Record<string, unknown> = { title: 'Synthetic activity', weekdays: [1], startTime: '08:00', endTime: '09:00', color: '#FBBF24' }) {
   const response = await postActivity(input);
@@ -334,7 +347,7 @@ describe('isolated PostgreSQL timetable integration', () => {
     expect(manager.activities.map((item: any) => item.id)).toContain(stillDisabled.id);
   });
 
-  it('uses the configured timezone calendar date as the archive boundary and preserves read-only history', async () => {
+  it('uses the fixed Colombo calendar date as the archive boundary and preserves read-only history', async () => {
     const routine = await makeRawRoutine({ title: 'Archive boundary', weekdays: [1], start: '08:00', end: '09:00', effectiveStart: '2026-11-20' });
     await prisma.routine.update({ where: { id: routine.id }, data: { archivedAt: new Date('2026-11-24T00:30:00.000Z') } });
 
@@ -351,7 +364,7 @@ describe('isolated PostgreSQL timetable integration', () => {
 
     await prisma.appSettings.update({ where: { accountId }, data: { timezone: 'America/Los_Angeles' } });
     const timezoneBoundary = await fetch(`${baseUrl}/timetable?view=day&date=2026-11-23`, { headers: headers() }).then((value) => value.json() as Promise<any>);
-    expect(timezoneBoundary.day.activities.map((item: any) => item.id)).not.toContain(routine.id);
+    expect(timezoneBoundary.day.activities.map((item: any) => item.id)).toContain(routine.id);
   });
 
   it('archives active routines safely against concurrent edit and preserves the winning transaction ordering', async () => {
@@ -445,7 +458,7 @@ describe('isolated PostgreSQL timetable integration', () => {
     expect(await prisma.task.count({ where: { accountId } })).toBe(0);
   });
 
-  it('verifies account timezone, current/next boundaries, and real schedule summaries against PostgreSQL', async () => {
+  it('uses fixed Colombo timezone despite account settings and verifies real schedule summaries against PostgreSQL', async () => {
     const relation = await makeRawRoutine({ title: 'Daily test activity', weekdays: [0, 1, 2, 3, 4, 5, 6], start: '00:30', end: '01:30', effectiveStart: '2026-11-23' });
     const currentStart = await getCurrentAndNext(accountId, fixedNow);
     expect(currentStart.date).toBe(fixedToday);
@@ -458,10 +471,10 @@ describe('isolated PostgreSQL timetable integration', () => {
     expect(summary).toMatchObject({ date: fixedToday, timezone: 'Asia/Colombo', activitiesToday: 1, activitiesThisWeek: 7, scheduledMinutesToday: 60, scheduledMinutesWeek: 420 });
     await prisma.appSettings.update({ where: { accountId }, data: { timezone: 'Pacific/Auckland' } });
     const changedZone = await getCurrentAndNext(accountId, fixedNow);
-    expect(changedZone.timezone).toBe('Pacific/Auckland');
-    expect(changedZone.date).toBe(localDateForNow(fixedNow, 'Pacific/Auckland'));
-    expect(changedZone.localTime).toBe('08:30');
-    expect((await fetch(`${baseUrl}/timetable/current`, { headers: headers() }).then((value) => value.json() as Promise<any>)).timezone).toBe('Pacific/Auckland');
+    expect(changedZone.timezone).toBe('Asia/Colombo');
+    expect(changedZone.date).toBe(localDateForNow(fixedNow, 'Asia/Colombo'));
+    expect(changedZone.localTime).toBe('01:00');
+    expect((await fetch(`${baseUrl}/timetable/current`, { headers: headers() }).then((value) => value.json() as Promise<any>)).timezone).toBe('Asia/Colombo');
   });
 
   it('maps Sunday and Monday into the correct Monday-first weekly boundaries', async () => {
@@ -475,6 +488,165 @@ describe('isolated PostgreSQL timetable integration', () => {
     expect(week.days[0].activities[0].id).toBe(mondayRoutine.id);
     expect(week.days[6].weekday).toBe(7);
     expect(week.days[6].activities[0].id).toBe(sundayRoutine.id);
+  });
+
+  it('records a real daily occurrence, preserves its plan snapshot, and rejects duplicate or stale writes', async () => {
+    const routine = await makeRawRoutine({ title: 'Historical execution title', weekdays: [1], start: '08:00', end: '09:00', effectiveStart: '2026-11-20' });
+    const date = '2026-11-23';
+    const url = `${baseUrl}/timetable/execution?date=${date}`;
+    const agenda = await fetch(url, { headers: headers() }).then((response) => response.json() as Promise<any>);
+    const planned = agenda.activities.find((item: any) => item.routineId === routine.id);
+    expect(planned).toMatchObject({ title: 'Historical execution title', startTime: '08:00', endTime: '09:00', recorded: false, elapsedUnrecorded: true });
+
+    const input = {
+      versionId: routine.versions[0].id, occurrenceDate: date, scheduledDate: date, startTime: '08:00', endTime: '09:00',
+      status: 'COMPLETED', actualStartAt: '2026-11-23T18:00:00.000Z', actualEndAt: '2026-11-23T19:00:00.000Z', notes: 'Synthetic cross-midnight execution',
+    };
+    const concurrentRecords = await Promise.all([0, 1].map(() => fetch(`${baseUrl}/timetable/occurrences`, { method: 'POST', headers: headers(true), body: JSON.stringify(input) })));
+    expect(concurrentRecords.map((response) => response.status).sort()).toEqual([201, 409]);
+    const recorded = concurrentRecords.find((response) => response.status === 201)!;
+    const occurrence = (await recorded.json() as any).occurrence;
+    expect(occurrence).toMatchObject({ title: 'Historical execution title', legacyTitleFallback: false, status: 'COMPLETED', actualMinutes: 60, notes: 'Synthetic cross-midnight execution' });
+    expect(occurrence.scheduledDate).toBe(date);
+    expect((await prisma.$queryRaw<Array<{ canDelete: boolean; canUpdate: boolean }>>`
+      SELECT has_table_privilege(current_user, 'public.routine_occurrences', 'DELETE') AS "canDelete",
+             has_table_privilege(current_user, 'public.routine_occurrences', 'UPDATE') AS "canUpdate"
+    `)[0]).toEqual({ canDelete: false, canUpdate: true });
+    const effectivePrivileges = await prisma.$queryRaw<Array<{ isSuperuser: boolean; canCreateSchema: boolean; canReadMigrations: boolean; ownsOccurrenceTable: boolean }>>`
+      SELECT r.rolsuper AS "isSuperuser",
+             has_schema_privilege(current_user, 'public', 'CREATE') AS "canCreateSchema",
+             has_table_privilege(current_user, 'public._prisma_migrations', 'SELECT') AS "canReadMigrations",
+             pg_has_role(current_user, c.relowner, 'MEMBER') AS "ownsOccurrenceTable"
+        FROM pg_roles r CROSS JOIN pg_class c
+       WHERE r.rolname=current_user AND c.oid='public.routine_occurrences'::regclass
+    `;
+    expect(effectivePrivileges[0]).toEqual({ isSuperuser: false, canCreateSchema: false, canReadMigrations: false, ownsOccurrenceTable: false });
+    await expect(prisma.$executeRaw`DELETE FROM routine_occurrences WHERE id=${occurrence.id}::uuid`).rejects.toBeTruthy();
+    await expect(prisma.$executeRaw`INSERT INTO routine_occurrences (id,routine_version_id,occurrence_date,scheduled_date,start_time,end_time,status,actual_start_at,actual_end_at,outcome_recorded_at) VALUES (${randomUUID()}::uuid,${routine.versions[0].id}::uuid,'2026-11-24'::date,'2026-11-24'::date,'09:00'::time,'10:00'::time,'COMPLETED','2026-11-24T05:00:00Z'::timestamptz,'2026-11-24T04:00:00Z'::timestamptz,now())`).rejects.toBeTruthy();
+    await expect(prisma.$executeRaw`INSERT INTO routine_occurrences (id,routine_version_id,occurrence_date,scheduled_date,start_time,end_time,status) VALUES (${randomUUID()}::uuid,${routine.versions[0].id}::uuid,'2026-11-24'::date,'2026-11-23'::date,'08:00'::time,'09:00'::time,'MISSED')`).rejects.toBeTruthy();
+    await expect(prisma.$executeRaw`INSERT INTO routine_occurrences (id,routine_version_id,occurrence_date,scheduled_date,start_time,end_time,status) VALUES (${randomUUID()}::uuid,${routine.versions[0].id}::uuid,'2026-11-23'::date,'2026-11-24'::date,'09:00'::time,'10:00'::time,'MISSED')`).rejects.toBeTruthy();
+
+    const duplicate = await fetch(`${baseUrl}/timetable/occurrences`, { method: 'POST', headers: headers(true), body: JSON.stringify(input) });
+    expect(duplicate.status).toBe(409);
+    await prisma.routine.update({ where: { id: routine.id }, data: { title: 'Current routine title changed' } });
+    const history = await fetch(url, { headers: headers() }).then((response) => response.json() as Promise<any>);
+    expect(history.activities.find((item: any) => item.id === occurrence.id).title).toBe('Historical execution title');
+
+    const corrections = await Promise.all([
+      fetch(`${baseUrl}/timetable/occurrences/${occurrence.id}`, { method: 'PATCH', headers: headers(true), body: JSON.stringify({ expectedUpdatedAt: occurrence.updatedAt, status: 'MISSED', confirmCorrection: true }) }),
+      fetch(`${baseUrl}/timetable/occurrences/${occurrence.id}`, { method: 'PATCH', headers: headers(true), body: JSON.stringify({ expectedUpdatedAt: occurrence.updatedAt, status: 'SKIPPED', confirmCorrection: true }) }),
+    ]);
+    expect(corrections.map((response) => response.status).sort()).toEqual([200, 409]);
+    const stale = await fetch(`${baseUrl}/timetable/occurrences/${occurrence.id}`, { method: 'PATCH', headers: headers(true), body: JSON.stringify({
+      expectedUpdatedAt: occurrence.updatedAt, status: 'SKIPPED', confirmCorrection: true,
+    }) });
+    expect(stale.status).toBe(409);
+  });
+
+  it('preserves the correct routine plan when edits happen before or after occurrence recording', async () => {
+    const today = localDateForNow(new Date(), 'Asia/Colombo');
+    const weekday = isoWeekdayForDate(today);
+    const routineWeekday = weekday === 7 ? 0 : weekday;
+    const inputFor = (versionId: string, startTime: string, endTime: string) => ({
+      versionId, occurrenceDate: today, scheduledDate: today, startTime, endTime, status: 'COMPLETED',
+    });
+
+    const editFirst = await makeRawRoutine({ title: 'Before edit', weekdays: [routineWeekday], start: '08:00', end: '09:00', effectiveStart: addLocalDays(today, -2) });
+    const edited = await patchActivity(editFirst.id, editFirst.updatedAt.toISOString(), {
+      title: 'After edit', startTime: '10:00', endTime: '11:00',
+    });
+    expect(edited.status).toBe(200);
+    const editedBody = await edited.json() as any;
+    const newVersionId = editedBody.activity.versionId as string;
+    expect(newVersionId).not.toBe(editFirst.versions[0].id);
+    const recordAfterEdit = await recordOccurrence(inputFor(newVersionId, '10:00', '11:00'));
+    expect(recordAfterEdit.status).toBe(201);
+    const afterEditOccurrence = (await recordAfterEdit.json() as any).occurrence;
+    expect(afterEditOccurrence).toMatchObject({ title: 'After edit', versionId: newVersionId, startTime: '10:00', endTime: '11:00' });
+
+    const recordFirst = await makeRawRoutine({ title: 'Original recorded title', weekdays: [routineWeekday], start: '12:00', end: '13:00', effectiveStart: addLocalDays(today, -2) });
+    const originalVersionId = recordFirst.versions[0].id as string;
+    const recordBeforeEdit = await recordOccurrence(inputFor(originalVersionId, '12:00', '13:00'));
+    expect(recordBeforeEdit.status).toBe(201);
+    const beforeEditOccurrence = (await recordBeforeEdit.json() as any).occurrence;
+    const routineEdit = await patchActivity(recordFirst.id, recordFirst.updatedAt.toISOString(), {
+      title: 'Renamed after recording', startTime: '14:00', endTime: '15:00',
+    });
+    expect(routineEdit.status).toBe(200);
+    const editedRoutine = (await routineEdit.json() as any).activity;
+    expect(editedRoutine.versionId).not.toBe(originalVersionId);
+    const storedOccurrence = await prisma.routineOccurrence.findUniqueOrThrow({ where: { id: beforeEditOccurrence.id } });
+    expect(storedOccurrence).toMatchObject({
+      routineVersionId: originalVersionId, startTime: toDatabaseTime('12:00'), endTime: toDatabaseTime('13:00'),
+      titleSnapshot: 'Original recorded title', status: 'COMPLETED',
+    });
+    const agenda = await fetch(`${baseUrl}/timetable/execution?date=${today}`, { headers: headers() }).then((response) => response.json() as Promise<any>);
+    expect(agenda.activities.find((item: any) => item.id === beforeEditOccurrence.id)).toMatchObject({
+      title: 'Original recorded title', versionId: originalVersionId, startTime: '12:00', endTime: '13:00', status: 'COMPLETED',
+    });
+  });
+
+  it('keeps a concurrent routine edit and occurrence creation consistent', async () => {
+    const today = localDateForNow(new Date(), 'Asia/Colombo');
+    const weekday = isoWeekdayForDate(today);
+    const routineWeekday = weekday === 7 ? 0 : weekday;
+    const routine = await makeRawRoutine({ title: 'Concurrent routine edit', weekdays: [routineWeekday], start: '08:00', end: '09:00', effectiveStart: addLocalDays(today, -2) });
+    const [editResponse, recordResponse] = await Promise.all([
+      patchActivity(routine.id, routine.updatedAt.toISOString(), { title: 'Concurrent routine edit updated', startTime: '10:00', endTime: '11:00' }),
+      recordOccurrence({ versionId: routine.versions[0].id, occurrenceDate: today, scheduledDate: today, startTime: '08:00', endTime: '09:00', status: 'COMPLETED' }),
+    ]);
+    expect(editResponse.status).toBe(200);
+    expect([201, 404, 409]).toContain(recordResponse.status);
+    const versions = await prisma.routineVersion.findMany({ where: { routineId: routine.id }, orderBy: { version: 'asc' } });
+    expect(versions).toHaveLength(2);
+    const occurrences = await prisma.routineOccurrence.findMany({ where: { routineVersion: { routineId: routine.id } } });
+    expect(occurrences.length).toBe(recordResponse.status === 201 ? 1 : 0);
+    if (occurrences[0]) {
+      expect(occurrences[0]).toMatchObject({
+        routineVersionId: routine.versions[0].id, titleSnapshot: 'Concurrent routine edit',
+        startTime: toDatabaseTime('08:00'), endTime: toDatabaseTime('09:00'), status: 'COMPLETED',
+      });
+    }
+    const currentVersion = versions.find((version) => version.version === 2);
+    expect(currentVersion).toMatchObject({ startTime: toDatabaseTime('10:00'), endTime: toDatabaseTime('11:00') });
+  });
+
+  it('serializes archive and cross-version logical occurrence writes in both orderings', async () => {
+    const today = localDateForNow(new Date(), 'Asia/Colombo');
+    const yesterday = addLocalDays(today, -1);
+    const isoDay = isoWeekdayForDate(today);
+    const dbDay = isoDay === 7 ? 0 : isoDay;
+    const yesterdayIsoDay = isoWeekdayForDate(yesterday);
+    const yesterdayDbDay = yesterdayIsoDay === 7 ? 0 : yesterdayIsoDay;
+    const routine = await makeRawRoutine({ title: 'Cross-version logical slot', weekdays: [yesterdayDbDay], start: '08:00', end: '09:00', effectiveStart: yesterday });
+    const firstVersion = routine.versions[0]!;
+    await prisma.routineVersion.update({ where: { id: firstVersion.id }, data: { effectiveEnd: dbDate(yesterday) } });
+    await prisma.routineException.create({ data: {
+      routineVersionId: firstVersion.id, occurrenceDate: dbDate(yesterday), kind: 'RESCHEDULE',
+      replacementDate: dbDate(today), replacementStartTime: toDatabaseTime('10:00'), replacementEndTime: toDatabaseTime('11:00'),
+    } });
+    const secondVersion = await prisma.routineVersion.create({ data: {
+      routineId: routine.id, version: 2, effectiveStart: dbDate(today), weekdays: [dbDay],
+      startTime: toDatabaseTime('10:00'), endTime: toDatabaseTime('11:00'), color: '#FBBF24',
+    } });
+    const rescheduledInput = { versionId: firstVersion.id, occurrenceDate: yesterday, scheduledDate: today, startTime: '10:00', endTime: '11:00', status: 'COMPLETED' };
+    const regularInput = { versionId: secondVersion.id, occurrenceDate: today, scheduledDate: today, startTime: '10:00', endTime: '11:00', status: 'MISSED' };
+    const crossVersionRace = await Promise.all([recordOccurrence(rescheduledInput), recordOccurrence(regularInput)]);
+    expect(crossVersionRace.map((response) => response.status).sort()).toEqual([201, 409]);
+    expect(await prisma.routineOccurrence.count({ where: { routineVersion: { routineId: routine.id }, scheduledDate: dbDate(today), startTime: toDatabaseTime('10:00') } })).toBe(1);
+
+    const archiveAfterRecord = await makeActivity({ title: 'Record before archive', weekdays: [isoDay], startTime: '12:00', endTime: '13:00' });
+    const recordFirst = await recordOccurrence({ versionId: archiveAfterRecord.versionId, occurrenceDate: today, scheduledDate: today, startTime: '12:00', endTime: '13:00', status: 'COMPLETED' });
+    expect(recordFirst.status).toBe(201);
+    const recordedId = (await recordFirst.json() as any).occurrence.id as string;
+    expect((await deleteActivity(archiveAfterRecord.id, archiveAfterRecord.updatedAt)).status).toBe(204);
+    expect((await prisma.routineOccurrence.findUniqueOrThrow({ where: { id: recordedId } })).status).toBe('COMPLETED');
+
+    const archiveBeforeRecord = await makeActivity({ title: 'Archive before record', weekdays: [isoDay], startTime: '14:00', endTime: '15:00' });
+    expect((await deleteActivity(archiveBeforeRecord.id, archiveBeforeRecord.updatedAt)).status).toBe(204);
+    const blockedRecord = await recordOccurrence({ versionId: archiveBeforeRecord.versionId, occurrenceDate: today, scheduledDate: today, startTime: '14:00', endTime: '15:00', status: 'COMPLETED' });
+    expect(blockedRecord.status).toBe(409);
+    expect(await prisma.routineOccurrence.count({ where: { routineVersionId: archiveBeforeRecord.versionId } })).toBe(0);
   });
 
   it('serializes simultaneous overlapping creates and permits concurrent non-overlapping creates', async () => {

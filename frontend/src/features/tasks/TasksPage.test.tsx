@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TasksPage } from './TasksPage';
-import { createCategory, createTask, deactivateCategory, fetchCategories, fetchTaskSummary, fetchTasks, removeTask, updateCategory, updateTask } from './task-api';
+import { createCategory, createTask, deactivateCategory, fetchCategories, fetchTaskSummary, fetchTasks, recoverTask, removeTask, updateCategory, updateTask } from './task-api';
 import type { TaskRecord } from './task-api';
 
 vi.mock('./task-api', async (importOriginal) => {
@@ -11,14 +11,16 @@ vi.mock('./task-api', async (importOriginal) => {
   return {
     ...actual,
     fetchTasks: vi.fn(), fetchTaskSummary: vi.fn(), fetchCategories: vi.fn(),
-    createTask: vi.fn(), updateTask: vi.fn(), removeTask: vi.fn(),
+    createTask: vi.fn(), updateTask: vi.fn(), removeTask: vi.fn(), recoverTask: vi.fn(),
     createCategory: vi.fn(), updateCategory: vi.fn(), deactivateCategory: vi.fn(),
   };
 });
 
 const baseTask: TaskRecord = {
   id: 'task-1', title: 'Read a chapter', description: 'Continue the current book', priority: 'HIGH', status: 'PENDING',
-  category: null, deadlineDate: null, createdAt: '2026-11-26T05:00:00.000Z', updatedAt: '2026-11-26T05:00:00.000Z', completedAt: null, overdue: false,
+  category: null, scheduledDate: null, deadlineDate: null, legacyDeadlineAt: null, legacyDeadlineDateUnknown: false, archivedAt: null,
+  recoveryOfTask: null, recoveryAttempts: [], outcomes: [], legacyOutcome: false,
+  createdAt: '2026-11-26T05:00:00.000Z', updatedAt: '2026-11-26T05:00:00.000Z', completedAt: null, overdue: false,
 };
 
 function renderPage() {
@@ -33,6 +35,7 @@ function setupApi(taskRows: TaskRecord[] = [baseTask]) {
   vi.mocked(createTask).mockResolvedValue({ task: baseTask });
   vi.mocked(updateTask).mockResolvedValue({ task: { ...baseTask, status: 'COMPLETED', completedAt: '2026-11-26T06:00:00.000Z' } });
   vi.mocked(removeTask).mockResolvedValue(undefined);
+  vi.mocked(recoverTask).mockResolvedValue({ task: baseTask, original: baseTask });
   vi.mocked(createCategory).mockResolvedValue({ category: { id: 'category-1', name: 'Learning', color: null, active: true, sortOrder: 0, createdAt: '2026-11-26T05:00:00.000Z' } });
   vi.mocked(updateCategory).mockResolvedValue({ category: { id: 'category-1', name: 'Learning', color: null, active: true, sortOrder: 0, createdAt: '2026-11-26T05:00:00.000Z' } });
   vi.mocked(deactivateCategory).mockResolvedValue(undefined);
@@ -76,7 +79,7 @@ describe('task management page', () => {
     await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Plan a walk');
     const submit = screen.getByRole('button', { name: 'Create task' });
     await user.click(submit);
-    await waitFor(() => expect(createTask).toHaveBeenCalledWith({ title: 'Plan a walk', description: null, priority: 'MEDIUM', categoryId: null, deadlineDate: null }));
+    await waitFor(() => expect(createTask).toHaveBeenCalledWith({ title: 'Plan a walk', description: null, priority: 'MEDIUM', categoryId: null, scheduledDate: null, deadlineDate: null }));
   });
 
   it('prevents duplicate task submissions while a create request is pending', async () => {
@@ -92,7 +95,7 @@ describe('task management page', () => {
     resolveCreate?.({ task: baseTask });
   });
 
-  it('completes a task through an accessible checkbox and supports reopening', async () => {
+  it('completes a task through an accessible checkbox and does not silently reopen terminal outcomes', async () => {
     const user = userEvent.setup(); renderPage();
     const checkbox = await screen.findByRole('checkbox', { name: 'Complete Read a chapter' });
     await user.click(checkbox);
@@ -106,28 +109,40 @@ describe('task management page', () => {
     const title = await screen.findByRole('textbox', { name: 'Title' });
     await user.clear(title); await user.type(title, 'Read two chapters');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
-    await waitFor(() => expect(updateTask).toHaveBeenCalledWith('task-1', { title: 'Read two chapters', description: 'Continue the current book', priority: 'HIGH', categoryId: null, deadlineDate: null, expectedUpdatedAt: baseTask.updatedAt }));
+    await waitFor(() => expect(updateTask).toHaveBeenCalledWith('task-1', { title: 'Read two chapters', description: 'Continue the current book', priority: 'HIGH', categoryId: null, scheduledDate: null, deadlineDate: null, expectedUpdatedAt: baseTask.updatedAt }));
   });
 
-  it('reopens a completed task from its contextual actions', async () => {
-    const completed: TaskRecord = { ...baseTask, status: 'COMPLETED', completedAt: '2026-11-26T06:00:00.000Z' };
+  it('does not offer silent reopening of a completed task', async () => {
+    const completed: TaskRecord = { ...baseTask, status: 'COMPLETED', completedAt: '2026-11-26T06:00:00.000Z', outcomes: [{ id: 'outcome-1', status: 'COMPLETED', titleSnapshot: baseTask.title, scheduledDate: null, deadlineSnapshot: null, outcomeAt: '2026-11-26T06:00:00.000Z', completedAt: '2026-11-26T06:00:00.000Z', notes: null, createdAt: '2026-11-26T06:00:00.000Z', correctsOutcomeId: null }] };
     setupApi([completed]);
     const user = userEvent.setup(); renderPage();
     await user.click(await screen.findByLabelText('Actions for Read a chapter'));
-    await user.click(screen.getByRole('button', { name: 'Reopen' }));
-    await waitFor(() => expect(updateTask).toHaveBeenCalledWith('task-1', { expectedUpdatedAt: completed.updatedAt, status: 'PENDING' }));
+    expect(screen.queryByRole('button', { name: 'Reopen' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Correct recorded outcome' })).toBeTruthy();
+  });
+
+  it('creates a linked recovery task only after explicit confirmation', async () => {
+    const missed: TaskRecord = { ...baseTask, status: 'MISSED', legacyOutcome: true };
+    setupApi([missed]);
+    vi.spyOn(window, 'prompt').mockReturnValueOnce('2026-12-20').mockReturnValueOnce('2026-12-21');
+    const user = userEvent.setup(); renderPage();
+    await user.click(await screen.findByLabelText('Actions for Read a chapter'));
+    await user.click(screen.getByRole('button', { name: 'Create recovery task' }));
+    expect(await screen.findByRole('dialog', { name: 'Create recovery task?' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Choose dates' }));
+    await waitFor(() => expect(recoverTask).toHaveBeenCalledWith(missed, { scheduledDate: '2026-12-20', deadlineDate: '2026-12-21' }));
   });
 
   it('requires confirmation before deleting a task', async () => {
     const user = userEvent.setup(); renderPage();
     await user.click(await screen.findByLabelText('Actions for Read a chapter'));
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Delete permanently' }));
     const dialog = screen.getByRole('dialog', { name: 'Delete this task?' });
     expect(removeTask).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(removeTask).not.toHaveBeenCalled();
     await user.click(screen.getByLabelText('Actions for Read a chapter'));
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Delete permanently' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete task' }));
     await waitFor(() => expect(removeTask).toHaveBeenCalledWith(baseTask));
   });

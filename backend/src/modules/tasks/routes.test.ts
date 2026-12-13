@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   account: { id: 'd84b3c48-6b2d-4fbe-9cae-1be9634f4f6d', username: 'owner', singletonKey: 1 },
   tokenHash: '', csrfHash: '',
   tasks: new Map<string, any>(),
+  outcomes: new Map<string, any[]>(),
   categories: new Map<string, any>(),
   prisma: null as any,
   nowTick: 0,
@@ -22,9 +23,13 @@ function enrich(task: any) { return task ? { ...task, category: categoryRecord(t
 function matches(task: any, where: any): boolean {
   if (where.accountId && task.accountId !== where.accountId) return false;
   if (where.id && task.id !== where.id) return false;
-  if (where.status && task.status !== where.status) return false;
+  if (where.status && (typeof where.status === 'string' ? task.status !== where.status : where.status.in && !where.status.in.includes(task.status))) return false;
   if (where.priority && task.priority !== where.priority) return false;
   if (where.categoryId && task.categoryId !== where.categoryId) return false;
+  if (where.recoveryOfTaskId && task.recoveryOfTaskId !== where.recoveryOfTaskId) return false;
+  if (where.archivedAt === null && task.archivedAt) return false;
+  if (where.archivedAt?.not === null && !task.archivedAt) return false;
+  if (where.AND && !where.AND.every((filter: any) => matches(task, filter))) return false;
   if (where.deadline) {
     if (!task.deadline) return false;
     const value = task.deadline.getTime();
@@ -34,8 +39,13 @@ function matches(task: any, where: any): boolean {
     if (where.deadline.lte && value > where.deadline.lte.getTime()) return false;
   }
   if (where.OR && !where.OR.some((filter: any) => {
-    const field = filter.title ?? filter.description;
-    return String(task[filter.title ? 'title' : 'description'] ?? '').toLocaleLowerCase().includes(field.contains.toLocaleLowerCase());
+    if (filter.title?.contains || filter.description?.contains) {
+      const field = filter.title ?? filter.description;
+      return String(task[filter.title ? 'title' : 'description'] ?? '').toLocaleLowerCase().includes(field.contains.toLocaleLowerCase());
+    }
+    if (filter.scheduledDate) return task.scheduledDate?.getTime() === filter.scheduledDate.getTime();
+    if (filter.scheduledDate === null && filter.deadline) return !!task.deadline && task.deadline >= filter.deadline.gte && task.deadline <= filter.deadline.lte;
+    return false;
   })) return false;
   return true;
 }
@@ -55,7 +65,7 @@ vi.mock('../../db/prisma.js', () => {
     task: {
       create: vi.fn(async ({ data }: any) => {
         const now = new Date(); const task = { id: crypto.randomUUID(), ...data, createdAt: now, updatedAt: now, completedAt: null };
-        state.tasks.set(task.id, task); return enrich(task);
+        state.tasks.set(task.id, task); state.outcomes.set(task.id, []); return enrich(task);
       }),
       findFirst: vi.fn(async ({ where }: any) => enrich([...state.tasks.values()].find((task) => matches(task, where)))),
       findFirstOrThrow: vi.fn(async ({ where }: any) => enrich([...state.tasks.values()].find((task) => matches(task, where)))),
@@ -89,6 +99,12 @@ vi.mock('../../db/prisma.js', () => {
       updateMany: vi.fn(async ({ where, data }: any) => { const row = state.categories.get(where.id); if (!row || row.accountId !== where.accountId) return { count: 0 }; Object.assign(row, data); return { count: 1 }; }),
       findFirstOrThrow: vi.fn(async ({ where }: any) => state.categories.get(where.id)),
     },
+    taskOutcomeHistory: {
+      create: vi.fn(async ({ data }: any) => { const row = { id: crypto.randomUUID(), createdAt: new Date(), ...data }; const rows = state.outcomes.get(data.taskId) ?? []; rows.push(row); state.outcomes.set(data.taskId, rows); return row; }),
+      findFirst: vi.fn(async ({ where, orderBy }: any) => { const rows = [...(state.outcomes.get(where.taskId) ?? [])]; const filtered = where.correctedBy === null ? rows.filter((row) => !rows.some((other) => other.correctsOutcomeId === row.id)) : rows; return orderBy?.createdAt === 'desc' ? filtered.at(-1) ?? null : filtered[0] ?? null; }),
+      findMany: vi.fn(async ({ where }: any) => state.outcomes.get(where.taskId) ?? []),
+      count: vi.fn(async ({ where }: any) => (state.outcomes.get(where.taskId) ?? []).length),
+    },
     $transaction: vi.fn(async (operation: any) => typeof operation === 'function' ? operation(prisma) : Promise.all(operation)),
     $queryRaw: vi.fn(async (query: any) => query?.sql?.includes('FOR SHARE') ? [{ id: 'category-lock' }] : []),
   };
@@ -121,7 +137,7 @@ beforeEach(() => {
   // Keep the API route fixtures on a known Colombo calendar date regardless
   // of when the test suite runs. Nov 27 begins at 18:30 UTC in Asia/Colombo.
   vi.setSystemTime(new Date('2026-11-26T18:30:00.000Z'));
-  state.tasks.clear(); state.categories.clear(); state.nowTick = 0;
+  state.tasks.clear(); state.outcomes.clear(); state.categories.clear(); state.nowTick = 0;
   vi.clearAllMocks();
   cookie = `sathsec_zen_session=${sessionToken}; sathsec_zen_csrf=${csrfToken}`;
 });
@@ -143,7 +159,7 @@ describe('authenticated task API', () => {
     expect(state.tasks.size).toBe(0);
   });
 
-  it('creates, completes, reopens and marks a task missed with consistent completion timestamps', async () => {
+  it('creates, records task outcomes and corrects them without erasing history', async () => {
     const create = await fetch(`${baseUrl}/tasks`, { method: 'POST', headers: unsafeHeaders(), body: JSON.stringify({ title: 'Read a chapter', priority: 'HIGH', deadlineDate: '2026-11-27' }) });
     expect(create.status).toBe(201);
     const { task: created } = await create.json() as any;
@@ -156,10 +172,15 @@ describe('authenticated task API', () => {
     expect(complete.status).toBe(200);
     expect(completed.completedAt).toBeTruthy();
 
-    const reopen = await fetch(`${baseUrl}/tasks/${created.id}`, { method: 'PATCH', headers: unsafeHeaders(), body: JSON.stringify({ expectedUpdatedAt: completed.updatedAt, status: 'PENDING' }) });
-    const { task: reopened } = await reopen.json() as any;
+    const forbiddenReopen = await fetch(`${baseUrl}/tasks/${created.id}`, { method: 'PATCH', headers: unsafeHeaders(), body: JSON.stringify({ expectedUpdatedAt: completed.updatedAt, status: 'PENDING' }) });
+    expect(forbiddenReopen.status).toBe(422);
+    const outcomes = await fetch(`${baseUrl}/tasks/${created.id}/outcomes`, { headers: { Cookie: cookie } }).then((response) => response.json() as Promise<any>);
+    expect(outcomes.outcomes).toHaveLength(1);
+    const correction = await fetch(`${baseUrl}/tasks/${created.id}/outcomes/correct`, { method: 'POST', headers: unsafeHeaders(), body: JSON.stringify({ expectedUpdatedAt: completed.updatedAt, expectedOutcomeId: outcomes.outcomes[0].id, status: 'PENDING', confirm: true }) });
+    expect(correction.status).toBe(200);
+    const reopened = (await correction.json() as any).task;
     expect(reopened.status).toBe('PENDING');
-    expect(reopened.completedAt).toBeNull();
+    expect(state.outcomes.get(created.id)).toHaveLength(2);
 
     const missed = await fetch(`${baseUrl}/tasks/${created.id}`, { method: 'PATCH', headers: unsafeHeaders(), body: JSON.stringify({ expectedUpdatedAt: reopened.updatedAt, status: 'MISSED' }) });
     expect((await missed.json() as any).task.status).toBe('MISSED');
@@ -179,6 +200,45 @@ describe('authenticated task API', () => {
     expect(forbidden.status).toBe(422);
     const stale = await fetch(`${baseUrl}/tasks/${task.id}`, { method: 'PATCH', headers: unsafeHeaders(), body: JSON.stringify({ expectedUpdatedAt: task.updatedAt, title: 'stale' }) });
     expect(stale.status).toBe(409);
+  });
+
+  it('creates explicit linked recovery attempts while preserving the original missed task', async () => {
+    const createdResponse = await fetch(`${baseUrl}/tasks`, { method: 'POST', headers: unsafeHeaders(), body: JSON.stringify({ title: 'Submit form' }) });
+    const { task: created } = await createdResponse.json() as any;
+    const missedResponse = await fetch(`${baseUrl}/tasks/${created.id}`, { method: 'PATCH', headers: unsafeHeaders(), body: JSON.stringify({ expectedUpdatedAt: created.updatedAt, status: 'MISSED', outcomeNotes: 'Could not finish today' }) });
+    const { task: missed } = await missedResponse.json() as any;
+    const recoveryResponse = await fetch(`${baseUrl}/tasks/${missed.id}/recover`, { method: 'POST', headers: unsafeHeaders(), body: JSON.stringify({ expectedUpdatedAt: missed.updatedAt, confirm: true, scheduledDate: '2026-11-30', deadlineDate: '2026-11-30' }) });
+    expect(recoveryResponse.status).toBe(201);
+    const { task: recovery } = await recoveryResponse.json() as any;
+    expect(recovery.status).toBe('PENDING');
+    expect(state.tasks.get(recovery.id).recoveryOfTaskId).toBe(missed.id);
+    expect(state.tasks.get(missed.id).status).toBe('MISSED');
+    const second = await fetch(`${baseUrl}/tasks/${missed.id}/recover`, { method: 'POST', headers: unsafeHeaders(), body: JSON.stringify({ expectedUpdatedAt: missed.updatedAt, confirm: true }) });
+    expect(second.status).toBe(409);
+    const refreshedOriginal = (await fetch(`${baseUrl}/tasks/${missed.id}`, { headers: { Cookie: cookie } }).then((response) => response.json() as Promise<any>)).task;
+    const deliberateSecond = await fetch(`${baseUrl}/tasks/${missed.id}/recover`, { method: 'POST', headers: unsafeHeaders(), body: JSON.stringify({ expectedUpdatedAt: refreshedOriginal.updatedAt, confirm: true }) });
+    expect(deliberateSecond.status).toBe(201);
+    expect(state.tasks.get(missed.id).status).toBe('MISSED');
+  });
+
+  it('archives and restores terminal tasks without changing their outcome and blocks history deletion', async () => {
+    const create = await fetch(`${baseUrl}/tasks`, { method: 'POST', headers: unsafeHeaders(), body: JSON.stringify({ title: 'Archived record' }) });
+    const { task } = await create.json() as any;
+    const mark = await fetch(`${baseUrl}/tasks/${task.id}`, { method: 'PATCH', headers: unsafeHeaders(), body: JSON.stringify({ expectedUpdatedAt: task.updatedAt, status: 'COMPLETED' }) });
+    const completed = (await mark.json() as any).task;
+    const archivedResponse = await fetch(`${baseUrl}/tasks/${task.id}/archive`, { method: 'POST', headers: unsafeHeaders(), body: JSON.stringify({ expectedUpdatedAt: completed.updatedAt }) });
+    expect(archivedResponse.status).toBe(200);
+    const archived = (await archivedResponse.json() as any).task;
+    expect(archived.status).toBe('COMPLETED');
+    expect(archived.archivedAt).toBeTruthy();
+    const restoreResponse = await fetch(`${baseUrl}/tasks/${task.id}/restore`, { method: 'POST', headers: unsafeHeaders(), body: JSON.stringify({ expectedUpdatedAt: archived.updatedAt }) });
+    expect(restoreResponse.status).toBe(200);
+    const restored = (await restoreResponse.json() as any).task;
+    expect(restored.status).toBe('COMPLETED');
+    expect(restored.archivedAt).toBeNull();
+    const deletion = await fetch(`${baseUrl}/tasks/${task.id}`, { method: 'DELETE', headers: unsafeHeaders(), body: JSON.stringify({ expectedUpdatedAt: restored.updatedAt, confirm: true }) });
+    expect(deletion.status).toBe(409);
+    expect(state.tasks.has(task.id)).toBe(true);
   });
 
   it('lists with bounded pagination and summary counts without treating no-deadline tasks as overdue', async () => {
@@ -207,6 +267,13 @@ describe('authenticated task API', () => {
     expect(today.items.map((task: any) => task.title)).toEqual(['Today']);
     expect(upcoming.items.map((task: any) => task.title)).toEqual(['Tomorrow']);
     expect(summary.summary).toMatchObject({ dueToday: 1, upcoming: 1, overdue: 0 });
+  });
+
+  it('browses tasks by an explicit Sri Lankan calendar date', async () => {
+    await fetch(`${baseUrl}/tasks`, { method: 'POST', headers: unsafeHeaders(), body: JSON.stringify({ title: 'First day', scheduledDate: '2026-11-27' }) });
+    await fetch(`${baseUrl}/tasks`, { method: 'POST', headers: unsafeHeaders(), body: JSON.stringify({ title: 'Second day', scheduledDate: '2026-11-28' }) });
+    const result = await fetch(`${baseUrl}/tasks?date=2026-11-27`, { headers: { Cookie: cookie } }).then((response) => response.json() as Promise<any>);
+    expect(result.items.map((row: any) => row.title)).toEqual(['First day']);
   });
 
   it('changes overdue status exactly after the inclusive local-day deadline boundary', async () => {

@@ -4,10 +4,10 @@ import { HttpError } from '../../middleware/errors.js';
 import { validateBody } from '../../middleware/validate.js';
 import { validateCsrf, validateOrigin } from '../auth/middleware.js';
 import {
-  categoryCreateSchema, categoryListQuerySchema, categoryUpdateSchema, createTaskSchema,
-  deleteTaskSchema, taskListQuerySchema, updateTaskSchema,
+  archiveTaskSchema, categoryCreateSchema, categoryListQuerySchema, categoryUpdateSchema, correctTaskOutcomeSchema, createTaskSchema,
+  deleteTaskSchema, recoveryTaskSchema, taskListQuerySchema, updateTaskSchema,
 } from './schemas.js';
-import { createCategory, createTask, deactivateCategory, deleteTask, getTask, listCategories, listTasks, summarizeTasks, updateCategory, updateTask } from './service.js';
+import { archiveTask, correctTaskOutcome, createCategory, createTask, deactivateCategory, deleteTask, getTask, listCategories, listTaskOutcomes, listTasks, recoverTask, summarizeTasks, updateCategory, updateTask } from './service.js';
 
 export const tasksRouter = Router();
 export const categoriesRouter = Router();
@@ -40,6 +40,36 @@ tasksRouter.get('/:id', asyncRoute(async (request, response) => {
   const parsedId = idParam.safeParse(request.params.id);
   if (!parsedId.success) throw new HttpError(422, 'VALIDATION_ERROR', 'Task identifier is invalid.');
   response.json({ task: await getTask(request.auth!.accountId, parsedId.data) });
+}));
+
+tasksRouter.get('/:id/outcomes', asyncRoute(async (request, response) => {
+  const parsedId = idParam.safeParse(request.params.id);
+  if (!parsedId.success) throw new HttpError(422, 'VALIDATION_ERROR', 'Task identifier is invalid.');
+  response.json(await listTaskOutcomes(request.auth!.accountId, parsedId.data));
+}));
+
+tasksRouter.post('/:id/recover', ...protectedUnsafe, validateBody(recoveryTaskSchema), asyncRoute(async (request, response) => {
+  const parsedId = idParam.safeParse(request.params.id);
+  if (!parsedId.success) throw new HttpError(422, 'VALIDATION_ERROR', 'Task identifier is invalid.');
+  response.status(201).json(await recoverTask(request.auth!.accountId, parsedId.data, request.body));
+}));
+
+tasksRouter.post('/:id/outcomes/correct', ...protectedUnsafe, validateBody(correctTaskOutcomeSchema), asyncRoute(async (request, response) => {
+  const parsedId = idParam.safeParse(request.params.id);
+  if (!parsedId.success) throw new HttpError(422, 'VALIDATION_ERROR', 'Task identifier is invalid.');
+  response.json(await correctTaskOutcome(request.auth!.accountId, parsedId.data, request.body));
+}));
+
+tasksRouter.post('/:id/archive', ...protectedUnsafe, validateBody(archiveTaskSchema), asyncRoute(async (request, response) => {
+  const parsedId = idParam.safeParse(request.params.id);
+  if (!parsedId.success) throw new HttpError(422, 'VALIDATION_ERROR', 'Task identifier is invalid.');
+  response.json({ task: await archiveTask(request.auth!.accountId, parsedId.data, request.body) });
+}));
+
+tasksRouter.post('/:id/restore', ...protectedUnsafe, validateBody(archiveTaskSchema), asyncRoute(async (request, response) => {
+  const parsedId = idParam.safeParse(request.params.id);
+  if (!parsedId.success) throw new HttpError(422, 'VALIDATION_ERROR', 'Task identifier is invalid.');
+  response.json({ task: await archiveTask(request.auth!.accountId, parsedId.data, request.body, true) });
 }));
 
 tasksRouter.patch('/:id', ...protectedUnsafe, validateBody(updateTaskSchema), asyncRoute(async (request, response) => {

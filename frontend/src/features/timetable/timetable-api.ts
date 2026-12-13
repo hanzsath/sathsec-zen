@@ -31,6 +31,13 @@ export interface CurrentAndNext {
   timezone: string; date: string; localTime: string; current: Occurrence | null;
   next: { activity: Occurrence; date: string } | null;
 }
+export interface ExecutionOccurrence {
+  id: string | null; routineId: string; versionId: string; occurrenceDate: string; scheduledDate: string; title: string;
+  legacyTitleFallback: boolean; startTime: string; endTime: string; plannedMinutes: number; status: 'PENDING' | 'COMPLETED' | 'MISSED' | 'SKIPPED' | 'CANCELLED';
+  recorded: boolean; actualStartAt: string | null; actualEndAt: string | null; actualMinutes: number | null;
+  outcomeRecordedAt: string | null; notes: string | null; updatedAt: string | null; elapsedUnrecorded: boolean; exceptionCancelled?: boolean;
+}
+export interface DailyExecution { date: string; timezone: string; activities: ExecutionOccurrence[]; }
 export interface ActivityInput {
   title: string; description: string | null; weekdays: IsoWeekday[]; startTime: string; endTime: string;
   categoryId: string | null; color: ActivityColor; enabled: boolean;
@@ -51,6 +58,15 @@ export async function fetchTimetableSummary(date: string, categoryId?: string, s
 }
 export async function fetchCurrentAndNext(signal?: AbortSignal) {
   return apiRequest<CurrentAndNext>('/timetable/current', { signal });
+}
+export async function fetchDailyExecution(date: string, signal?: AbortSignal) {
+  return apiRequest<DailyExecution>(`/timetable/execution?${params({ date })}`, { signal });
+}
+export async function recordExecution(input: { versionId: string; occurrenceDate: string; scheduledDate: string; startTime: string; endTime: string; status: 'COMPLETED' | 'MISSED' | 'SKIPPED'; actualStartAt?: string | null; actualEndAt?: string | null; notes?: string | null }) {
+  return apiRequest<{ occurrence: ExecutionOccurrence }>('/timetable/occurrences', { method: 'POST', body: JSON.stringify(input) });
+}
+export async function updateExecution(id: string, values: { expectedUpdatedAt: string; status: 'COMPLETED' | 'MISSED' | 'SKIPPED'; actualStartAt?: string | null; actualEndAt?: string | null; notes?: string | null; confirmCorrection: boolean }) {
+  return apiRequest<{ occurrence: ExecutionOccurrence }>(`/timetable/occurrences/${id}`, { method: 'PATCH', body: JSON.stringify(values) });
 }
 export async function fetchActivity(id: string, signal?: AbortSignal) {
   return apiRequest<{ activity: Activity }>(`/timetable/${id}`, { signal });

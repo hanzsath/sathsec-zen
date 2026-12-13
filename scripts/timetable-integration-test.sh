@@ -163,10 +163,10 @@ test_db_id="$(podman inspect --format '{{.Id}}' "$DB_CONTAINER")"
 [[ "$(podman inspect --format '{{range .Mounts}}{{if .Name}}{{.Name}} {{.Destination}}{{end}}{{end}}' "$DB_CONTAINER" | xargs)" == "$DB_VOLUME /var/lib/postgresql/data" ]] || { echo 'Timetable test PostgreSQL volume identity is unexpected.' >&2; exit 1; }
 
 for attempt in $(seq 1 60); do
-  [[ "$(podman inspect --format '{{.State.Health.Status}}' "$DB_CONTAINER" 2>/dev/null || true)" == healthy ]] && break
+  podman exec "$DB_CONTAINER" pg_isready -U sathsec_zen_timetable_it_admin -d "$DB_NAME" >/dev/null 2>&1 && break
   sleep 2
 done
-[[ "$(podman inspect --format '{{.State.Health.Status}}' "$DB_CONTAINER")" == healthy ]] || { echo 'Isolated timetable PostgreSQL failed its health check.' >&2; exit 1; }
+podman exec "$DB_CONTAINER" pg_isready -U sathsec_zen_timetable_it_admin -d "$DB_NAME" >/dev/null 2>&1 || { echo 'Isolated timetable PostgreSQL is not accepting connections.' >&2; exit 1; }
 
 podman run --rm --name "$MIGRATION_CONTAINER" --network "$DB_NETWORK" --memory=1g --cpus=1.0 \
   --label "$PROJECT_LABEL" --label "$TEST_LABEL" \
@@ -181,6 +181,7 @@ podman run --rm --name "$RUNNER_CONTAINER" --network "$DB_NETWORK" --memory=1g -
   --volume "$RUNNER_SCRIPT:/run/timetable-it-runner.sh:ro,Z" \
   --volume "$PREFLIGHT_SCRIPT:/run/timetable-it-db-preflight.mjs:ro,Z" \
   --volume "$SECRET_DIR/bootstrap-password:/run/secrets/timetable_it_bootstrap_password:ro,Z" \
+  --volume "$SECRET_DIR/migrator-password:/run/secrets/timetable_it_migrator_password:ro,Z" \
   --volume "$SECRET_DIR/runtime-password:/run/secrets/timetable_it_runtime_password:ro,Z" \
   --env ZEN_TIMETABLE_IT_APPROVED=yes --env NODE_ENV=test --env LOG_LEVEL=silent --env TRUSTED_ORIGINS=http://localhost:5174 \
   --entrypoint /bin/sh "$RUNNER_IMAGE" /run/timetable-it-runner.sh 2>&1 | tee "$REPORT_FILE"

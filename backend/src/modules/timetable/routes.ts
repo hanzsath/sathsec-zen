@@ -4,10 +4,11 @@ import { HttpError } from '../../middleware/errors.js';
 import { validateBody } from '../../middleware/validate.js';
 import { validateCsrf, validateOrigin } from '../auth/middleware.js';
 import {
-  createActivitySchema, removeActivitySchema, timetableQuerySchema,
+  createActivitySchema, executionDateQuerySchema, recordOccurrenceSchema, removeActivitySchema, timetableQuerySchema,
   timetableSummaryQuerySchema, updateActivitySchema,
+  updateOccurrenceSchema,
 } from './schemas.js';
-import { createActivity, getActivity, getCurrentAndNext, getTimetable, removeActivity, summarizeTimetable, updateActivity } from './service.js';
+import { createActivity, getActivity, getCurrentAndNext, getDailyExecution, getTimetable, recordOccurrence, removeActivity, summarizeTimetable, updateActivity, updateOccurrence } from './service.js';
 
 export const timetableRouter = Router();
 const asyncRoute = (handler: RequestHandler): RequestHandler => (request, response, next) => {
@@ -26,6 +27,22 @@ timetableRouter.get('/summary', asyncRoute(async (request, response) => {
 
 timetableRouter.get('/current', asyncRoute(async (request, response) => {
   response.json(await getCurrentAndNext(request.auth!.accountId));
+}));
+
+timetableRouter.get('/execution', asyncRoute(async (request, response) => {
+  const parsed = executionDateQuerySchema.safeParse(request.query);
+  if (!parsed.success) throw new HttpError(422, 'VALIDATION_ERROR', 'Execution date is invalid.');
+  response.json(await getDailyExecution(request.auth!.accountId, parsed.data.date));
+}));
+
+timetableRouter.post('/occurrences', ...protectedUnsafe, validateBody(recordOccurrenceSchema), asyncRoute(async (request, response) => {
+  response.status(201).json(await recordOccurrence(request.auth!.accountId, request.body));
+}));
+
+timetableRouter.patch('/occurrences/:id', ...protectedUnsafe, validateBody(updateOccurrenceSchema), asyncRoute(async (request, response) => {
+  const parsedId = idParam.safeParse(request.params.id);
+  if (!parsedId.success) throw new HttpError(422, 'VALIDATION_ERROR', 'Occurrence identifier is invalid.');
+  response.json(await updateOccurrence(request.auth!.accountId, parsedId.data, request.body));
 }));
 
 timetableRouter.get('/', asyncRoute(async (request, response) => {

@@ -51,6 +51,12 @@
 .timetable-agenda-item__copy p { color: var(--color-text-muted); font-size: var(--font-size-xs); }
 .timetable-agenda-item__copy .timetable-agenda-item__description { line-height: 1.5; }
 .timetable-agenda-empty, .timetable-empty, .timetable-manager-empty { display: grid; min-height: 10rem; place-items: center; padding: var(--space-4); }
+.timetable-execution { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+.timetable-execution-card { display: grid; gap: var(--space-3); }
+.timetable-execution-card h3 { font-size: var(--font-size-md); font-weight: 600; }
+.timetable-execution-card h3 small, .timetable-execution-card p { color: var(--color-text-muted); font-size: var(--font-size-xs); }
+.timetable-execution-card > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.timetable-execution-card__form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; align-items: end; gap: var(--space-3); }
 .timetable-manager { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
 .timetable-activity-list { display: grid; gap: .55rem; }
 .timetable-activity-row { display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); }
@@ -98,6 +104,7 @@
   .timetable-activity-row__actions .ui-button { min-height: 2.6rem; }
   .timetable-agenda-item { grid-template-columns: 3.5rem 3px minmax(0, 1fr) auto; gap: .65rem; padding: var(--space-3); }
   .timetable-agenda-item__copy h3 { font-size: var(--font-size-sm); }
+  .timetable-execution-card__form { grid-template-columns: 1fr 1fr; }
   .timetable-form__row { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 380px) {

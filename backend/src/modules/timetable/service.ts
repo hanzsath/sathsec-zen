@@ -1,16 +1,18 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../db/prisma.js';
 import { HttpError } from '../../middleware/errors.js';
 import { localToday } from '../tasks/dates.js';
-import type { createActivitySchema, timetableQuerySchema, updateActivitySchema } from './schemas.js';
+import type { createActivitySchema, recordOccurrenceSchema, timetableQuerySchema, updateActivitySchema, updateOccurrenceSchema } from './schemas.js';
 import {
   addLocalDays, dbDate, dateKey, fromDatabaseTime, fromDatabaseWeekdays, isoWeekdayForDate,
   isoWeekdayForInstant, localDateForNow, localTimeForInstant, minutesBetween, mondayOfWeek,
   toDatabaseTime, toDatabaseWeekdays, type IsoWeekday,
 } from './time.js';
 import type { z } from 'zod';
+import { APPLICATION_TIME_ZONE, currentSriLankaDate, dateTimeInZone } from '../../shared/tracking-time.js';
 
-const DEFAULT_TIMEZONE = 'Asia/Colombo';
+const DEFAULT_TIMEZONE = APPLICATION_TIME_ZONE;
 const dateRangeFilter = (start: string, end: string) => ({
   effectiveStart: { lte: dbDate(end) },
   OR: [{ effectiveEnd: null }, { effectiveEnd: { gte: dbDate(start) } }],
@@ -20,16 +22,13 @@ const categorySelect = { id: true, name: true, color: true, active: true, sortOr
 type CreateInput = z.infer<typeof createActivitySchema>;
 type UpdateInput = z.infer<typeof updateActivitySchema>;
 type Query = z.infer<typeof timetableQuerySchema>;
+type RecordOccurrenceInput = z.infer<typeof recordOccurrenceSchema>;
+type UpdateOccurrenceInput = z.infer<typeof updateOccurrenceSchema>;
 type RoutineWithVersions = Prisma.RoutineGetPayload<{
   include: { versions: { include: { category: { select: typeof categorySelect } } } };
 }>;
 
-async function timezoneFor(accountId: string): Promise<string> {
-  const setting = await prisma.appSettings.findUnique({ where: { accountId }, select: { timezone: true } });
-  if (!setting?.timezone) return DEFAULT_TIMEZONE;
-  try { new Intl.DateTimeFormat('en', { timeZone: setting.timezone }); return setting.timezone; }
-  catch { return DEFAULT_TIMEZONE; }
-}
+async function timezoneFor(_accountId: string): Promise<string> { void _accountId; return DEFAULT_TIMEZONE; }
 
 async function lockOwner(tx: Prisma.TransactionClient, accountId: string): Promise<void> {
   await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT id FROM accounts WHERE id = ${accountId}::uuid FOR UPDATE`);
@@ -381,6 +380,124 @@ export async function getCurrentAndNext(accountId: string, now = new Date()) {
   };
 }
 
-export function localTodayForTimezone(timezone: string, now = new Date()): string {
-  return localDateForNow(now, timezone);
+function occurrenceResponse(row: any, routine: any, version: any) {
+  const start = fromDatabaseTime(row.startTime);
+  const end = fromDatabaseTime(row.endTime);
+  return {
+    id: row.id ?? null, routineId: routine.id, versionId: version.id,
+    occurrenceDate: dateKey(row.occurrenceDate), scheduledDate: dateKey(row.scheduledDate),
+    title: row.titleSnapshot ?? routine.title, legacyTitleFallback: row.titleSnapshot == null,
+    startTime: start, endTime: end, plannedMinutes: minutesBetween(start, end),
+    status: row.status ?? 'PENDING', recorded: Boolean(row.id),
+    actualStartAt: row.actualStartAt?.toISOString() ?? null, actualEndAt: row.actualEndAt?.toISOString() ?? null,
+    actualMinutes: row.actualStartAt && row.actualEndAt ? Math.round((row.actualEndAt.getTime() - row.actualStartAt.getTime()) / 60000) : null,
+    outcomeRecordedAt: row.outcomeRecordedAt?.toISOString() ?? null, notes: row.notes ?? null,
+    updatedAt: row.updatedAt?.toISOString() ?? null,
+  };
+}
+
+/** On-demand daily agenda with persisted outcomes taking precedence over definitions. */
+export async function getDailyExecution(accountId: string, selectedDate = currentSriLankaDate()) {
+  const db = prisma as any;
+  const date = dbDate(selectedDate);
+  const [definitions, saved] = await Promise.all([
+    db.routine.findMany({ where: { accountId }, include: { versions: { include: { exceptions: true }, orderBy: { effectiveStart: 'desc' } } } }),
+    db.routineOccurrence.findMany({ where: { scheduledDate: date, routineVersion: { routine: { accountId } } }, include: { routineVersion: { include: { routine: true } } }, orderBy: [{ startTime: 'asc' }, { id: 'asc' }] }),
+  ]);
+  const savedKeys = new Set<string>();
+  const output: any[] = [];
+  for (const row of saved) {
+    const key = `${row.routineVersion.routineId}:${dateKey(row.occurrenceDate)}`;
+    savedKeys.add(key);
+    output.push(occurrenceResponse(row, row.routineVersion.routine, row.routineVersion));
+  }
+  for (const routine of definitions) {
+    if (!routine.active || archivedOnOrBefore(routine, selectedDate, DEFAULT_TIMEZONE)) continue;
+    const version = versionOn(routine, selectedDate);
+    if (savedKeys.has(`${routine.id}:${selectedDate}`)) continue;
+    if (!version || !version.weekdays.includes(isoWeekdayForDate(selectedDate) === 7 ? 0 : isoWeekdayForDate(selectedDate))) continue;
+    const exception = (version as any).exceptions?.find((item: any) => dateKey(item.occurrenceDate) === selectedDate);
+    if (exception?.kind === 'SKIP') {
+      output.push({ ...occurrenceResponse({ id: null, occurrenceDate: date, scheduledDate: date, startTime: version.startTime, endTime: version.endTime, status: 'CANCELLED' }, routine, version), recorded: true, exceptionCancelled: true });
+      continue;
+    }
+    const scheduledDate = exception?.replacementDate ? dateKey(exception.replacementDate) : selectedDate;
+    if (scheduledDate !== selectedDate) continue;
+    const startTime = exception?.replacementStartTime ? fromDatabaseTime(exception.replacementStartTime) : fromDatabaseTime(version.startTime);
+    const endTime = exception?.replacementEndTime ? fromDatabaseTime(exception.replacementEndTime) : fromDatabaseTime(version.endTime);
+    const synthetic = { id: null, occurrenceDate: date, scheduledDate: date, startTime: toDatabaseTime(startTime), endTime: toDatabaseTime(endTime), status: 'PENDING' };
+    output.push({ ...occurrenceResponse(synthetic, routine, version), id: null, recorded: false });
+  }
+  // A rescheduled exception can bring a different source day's activity onto this date.
+  for (const routine of definitions) for (const version of routine.versions) for (const exception of version.exceptions) {
+    if (exception.kind !== 'RESCHEDULE' || !exception.replacementDate || dateKey(exception.replacementDate) !== selectedDate || savedKeys.has(`${routine.id}:${dateKey(exception.occurrenceDate)}`)) continue;
+    if (output.some((item) => item.routineId === routine.id && item.occurrenceDate === dateKey(exception.occurrenceDate))) continue;
+    if (!routine.active || archivedOnOrBefore(routine, selectedDate, DEFAULT_TIMEZONE)) continue;
+    output.push({ ...occurrenceResponse({ id: null, occurrenceDate: exception.occurrenceDate, scheduledDate: date, startTime: exception.replacementStartTime ?? version.startTime, endTime: exception.replacementEndTime ?? version.endTime, status: 'PENDING' }, routine, version), recorded: false });
+  }
+  output.sort((a, b) => a.startTime.localeCompare(b.startTime) || a.routineId.localeCompare(b.routineId));
+  const now = new Date();
+  return { date: selectedDate, timezone: APPLICATION_TIME_ZONE, activities: output.map((item) => ({
+    ...item, elapsedUnrecorded: !item.recorded && (selectedDate < currentSriLankaDate(now) || (selectedDate === currentSriLankaDate(now) && dateTimeInZone(selectedDate, item.endTime, APPLICATION_TIME_ZONE) < now)),
+  })) };
+}
+
+async function resolveOccurrencePlan(tx: any, accountId: string, input: RecordOccurrenceInput) {
+  const version = await tx.routineVersion.findFirst({ where: { id: input.versionId, effectiveStart: { lte: dbDate(input.occurrenceDate) }, OR: [{ effectiveEnd: null }, { effectiveEnd: { gte: dbDate(input.occurrenceDate) } }], routine: { accountId } }, include: { routine: true, exceptions: true } });
+  if (!version) throw new HttpError(404, 'SCHEDULE_NOT_FOUND', 'The scheduled activity was not found.');
+  const routine = version.routine;
+  if (!routine.active || archivedOnOrBefore(routine, input.scheduledDate, DEFAULT_TIMEZONE)) throw new HttpError(409, 'ACTIVITY_ARCHIVED', 'Archived activities cannot create new occurrences.');
+  const weekday = isoWeekdayForDate(input.occurrenceDate);
+  if (!version.weekdays.includes(weekday === 7 ? 0 : weekday)) throw new HttpError(409, 'SCHEDULE_CHANGED', 'The activity is not scheduled for that calendar date.');
+  const exception = (version as any).exceptions?.find((item: any) => dateKey(item.occurrenceDate) === input.occurrenceDate);
+  if (exception?.kind === 'SKIP') throw new HttpError(409, 'ACTIVITY_SKIPPED', 'This scheduled slot is cancelled by an exception.');
+  const expectedDate = exception?.kind === 'RESCHEDULE' && exception.replacementDate ? dateKey(exception.replacementDate) : input.occurrenceDate;
+  const expectedStart = exception?.kind === 'RESCHEDULE' && exception.replacementStartTime ? fromDatabaseTime(exception.replacementStartTime) : fromDatabaseTime(version.startTime);
+  const expectedEnd = exception?.kind === 'RESCHEDULE' && exception.replacementEndTime ? fromDatabaseTime(exception.replacementEndTime) : fromDatabaseTime(version.endTime);
+  if (expectedDate !== input.scheduledDate || expectedStart !== input.startTime || expectedEnd !== input.endTime) throw new HttpError(409, 'SCHEDULE_CHANGED', 'The scheduled activity changed. Refresh the day and retry.');
+  return { version, routine };
+}
+
+export async function recordOccurrence(accountId: string, input: RecordOccurrenceInput) {
+  const db = prisma as any;
+  if ([input.actualStartAt, input.actualEndAt].some((value) => value && Date.parse(value) > Date.now())) throw new HttpError(422, 'INVALID_ACTUAL_TIME', 'Actual activity times cannot be in the future.');
+  return db.$transaction(async (tx: any) => {
+    await lockOwner(tx, accountId);
+    const { version, routine } = await resolveOccurrencePlan(tx, accountId, input);
+    const existing = await tx.routineOccurrence.findFirst({ where: { routineVersionId: version.id, occurrenceDate: dbDate(input.occurrenceDate) } });
+    if (existing) throw new HttpError(409, 'OCCURRENCE_EXISTS', 'This scheduled activity already has a recorded outcome. Refresh it before making a correction.');
+    const sibling = await tx.routineOccurrence.findFirst({ where: { scheduledDate: dbDate(input.scheduledDate), startTime: toDatabaseTime(input.startTime), routineVersion: { routineId: routine.id } } });
+    if (sibling) throw new HttpError(409, 'OCCURRENCE_EXISTS', 'This activity already has a recorded occurrence for that scheduled slot.');
+    const recordedAt = new Date();
+    const row = await tx.routineOccurrence.create({ data: {
+      routineVersionId: version.id, occurrenceDate: dbDate(input.occurrenceDate), scheduledDate: dbDate(input.scheduledDate),
+      startTime: toDatabaseTime(input.startTime), endTime: toDatabaseTime(input.endTime), status: input.status,
+      completedAt: input.status === 'COMPLETED' ? recordedAt : null, titleSnapshot: routine.title,
+      actualStartAt: input.actualStartAt ? new Date(input.actualStartAt) : null, actualEndAt: input.actualEndAt ? new Date(input.actualEndAt) : null,
+      outcomeRecordedAt: recordedAt, notes: input.notes ?? null,
+    } });
+    return { occurrence: occurrenceResponse(row, routine, version) };
+  });
+}
+
+export async function updateOccurrence(accountId: string, id: string, input: UpdateOccurrenceInput) {
+  const db = prisma as any;
+  if ([input.actualStartAt, input.actualEndAt].some((value) => value && Date.parse(value) > Date.now())) throw new HttpError(422, 'INVALID_ACTUAL_TIME', 'Actual activity times cannot be in the future.');
+  return db.$transaction(async (tx: any) => {
+    await lockOwner(tx, accountId);
+    const current = await tx.routineOccurrence.findFirst({ where: { id, routineVersion: { routine: { accountId } } }, include: { routineVersion: { include: { routine: true } } } });
+    if (!current) throw new HttpError(404, 'OCCURRENCE_NOT_FOUND', 'Occurrence not found.');
+    if (current.updatedAt.toISOString() !== new Date(input.expectedUpdatedAt).toISOString()) throw new HttpError(409, 'OCCURRENCE_CHANGED', 'This outcome changed elsewhere. Refresh and retry.');
+    if (current.outcomeRecordedAt && !input.confirmCorrection) throw new HttpError(409, 'OCCURRENCE_CORRECTION_CONFIRMATION_REQUIRED', 'Confirm explicitly to correct the recorded outcome.');
+    const recordedAt = new Date();
+    const result = await tx.routineOccurrence.updateMany({ where: { id, updatedAt: current.updatedAt }, data: {
+      status: input.status, completedAt: input.status === 'COMPLETED' ? recordedAt : null,
+      actualStartAt: input.actualStartAt === undefined ? current.actualStartAt : input.actualStartAt ? new Date(input.actualStartAt) : null,
+      actualEndAt: input.actualEndAt === undefined ? current.actualEndAt : input.actualEndAt ? new Date(input.actualEndAt) : null,
+      outcomeRecordedAt: recordedAt, notes: input.notes === undefined ? current.notes : input.notes,
+    } });
+    if (result.count !== 1) throw new HttpError(409, 'OCCURRENCE_CHANGED', 'This outcome changed elsewhere. Refresh and retry.');
+    const row = await tx.routineOccurrence.findFirst({ where: { id }, include: { routineVersion: { include: { routine: true } } } });
+    return { occurrence: occurrenceResponse(row, row.routineVersion.routine, row.routineVersion) };
+  });
 }

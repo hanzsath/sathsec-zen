@@ -51,4 +51,27 @@ export const timetableQuerySchema = z.object({
 
 export const timetableDateQuerySchema = z.object({ date: dateOnly.optional() }).strict();
 
+export const executionDateQuerySchema = z.object({ date: dateOnly.optional() }).strict();
+const actualInstant = z.iso.datetime({ offset: true });
+export const recordOccurrenceSchema = z.object({
+  versionId: uuid,
+  occurrenceDate: dateOnly,
+  scheduledDate: dateOnly,
+  startTime: localTime,
+  endTime: localTime,
+  status: z.enum(['COMPLETED', 'MISSED', 'SKIPPED']),
+  actualStartAt: actualInstant.nullable().optional(),
+  actualEndAt: actualInstant.nullable().optional(),
+  notes: z.string().trim().max(4000).nullable().optional(),
+}).strict().refine((value) => value.endTime > value.startTime, { path: ['endTime'], message: 'Planned end must be later than planned start.' })
+  .refine((value) => !value.actualStartAt || !value.actualEndAt || Date.parse(value.actualEndAt) > Date.parse(value.actualStartAt), { path: ['actualEndAt'], message: 'Actual end must be after actual start.' });
+export const updateOccurrenceSchema = z.object({
+  expectedUpdatedAt: z.iso.datetime({ offset: true }),
+  status: z.enum(['COMPLETED', 'MISSED', 'SKIPPED']),
+  actualStartAt: actualInstant.nullable().optional(),
+  actualEndAt: actualInstant.nullable().optional(),
+  notes: z.string().trim().max(4000).nullable().optional(),
+  confirmCorrection: z.boolean().default(false),
+}).strict().refine((value) => !value.actualStartAt || !value.actualEndAt || Date.parse(value.actualEndAt) > Date.parse(value.actualStartAt), { path: ['actualEndAt'], message: 'Actual end must be after actual start.' });
+
 export const timetableSummaryQuerySchema = z.object({ date: dateOnly.optional(), categoryId: uuid.optional() }).strict();
