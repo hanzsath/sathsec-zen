@@ -52,6 +52,39 @@ enum LoginAttemptScope {
   IP
 }
 
+enum TrainingType {
+  CALISTHENICS
+  YOGA
+}
+
+enum TrainingTrackingMode {
+  REPETITIONS
+  DURATION
+}
+
+enum TrainingSessionStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  PARTIAL
+  MISSED
+  SKIPPED
+  CANCELLED
+}
+
+enum TrainingSetOutcome {
+  COMPLETED
+  PARTIAL
+  FAILED
+  SKIPPED
+}
+
+enum TrainingSide {
+  LEFT
+  RIGHT
+  BOTH
+}
+
 model Account {
   id           String       @id @default(uuid()) @db.Uuid
   singletonKey Int          @unique @default(1) @map("singleton_key")
@@ -72,6 +105,9 @@ model Account {
   notifications Notification[]
   notificationPreferences NotificationPreference[]
   securityEvents SecurityEvent[]
+  trainingExercises TrainingExercise[]
+  trainingPlans TrainingPlan[]
+  trainingSessions TrainingSession[]
 
   @@map("accounts")
 }
@@ -334,6 +370,168 @@ model SleepGoalHistory {
   @@unique([accountId, effectiveDate])
   @@index([accountId, effectiveDate])
   @@map("sleep_goal_history")
+}
+
+model TrainingExercise {
+  id                 String                @id @default(uuid()) @db.Uuid
+  accountId          String                @map("account_id") @db.Uuid
+  name               String                @db.VarChar(160)
+  type               TrainingType
+  trackingMode       TrainingTrackingMode  @map("tracking_mode")
+  primaryMuscles     String[]              @default([]) @map("primary_muscles")
+  secondaryMuscles   String[]              @default([]) @map("secondary_muscles")
+  difficulty         String?               @db.VarChar(40)
+  variation          String?               @db.VarChar(160)
+  instructions       String?
+  techniqueNotes     String?               @map("technique_notes")
+  personalNotes      String?               @map("personal_notes")
+  referenceUrl       String?               @map("reference_url") @db.VarChar(2048)
+  archivedAt         DateTime?             @map("archived_at") @db.Timestamptz(3)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  account            Account               @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  planExercises      TrainingPlanExercise[]
+  sessionExercises   TrainingSessionExercise[]
+
+  @@unique([accountId, id])
+  @@index([accountId, type, archivedAt, name])
+  @@map("training_exercises")
+}
+
+model TrainingPlan {
+  id          String                 @id @default(uuid()) @db.Uuid
+  accountId   String                 @map("account_id") @db.Uuid
+  name        String                 @db.VarChar(160)
+  type        TrainingType
+  weekdays    Int[]                  @default([])
+  notes       String?
+  archivedAt  DateTime?              @map("archived_at") @db.Timestamptz(3)
+  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  account     Account                @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  exercises   TrainingPlanExercise[]
+  sessions    TrainingSession[]
+
+  @@unique([accountId, id])
+  @@index([accountId, type, archivedAt, name])
+  @@map("training_plans")
+}
+
+model TrainingPlanExercise {
+  id                String                 @id @default(uuid()) @db.Uuid
+  accountId         String                 @map("account_id") @db.Uuid
+  planId            String                 @map("plan_id") @db.Uuid
+  exerciseId        String                 @map("exercise_id") @db.Uuid
+  position          Int
+  nameSnapshot      String                 @map("name_snapshot") @db.VarChar(160)
+  typeSnapshot      TrainingType           @map("type_snapshot")
+  trackingMode      TrainingTrackingMode   @map("tracking_mode")
+  notes             String?
+  plan              TrainingPlan           @relation(fields: [accountId, planId], references: [accountId, id], onDelete: Restrict, onUpdate: Cascade)
+  exercise          TrainingExercise       @relation(fields: [accountId, exerciseId], references: [accountId, id], onDelete: Restrict, onUpdate: Cascade)
+  sets              TrainingPlanSet[]
+
+  @@unique([planId, position])
+  @@unique([id, accountId])
+  @@index([accountId, planId])
+  @@index([accountId, exerciseId])
+  @@map("training_plan_exercises")
+}
+
+model TrainingPlanSet {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  planExerciseId     String                 @map("plan_exercise_id") @db.Uuid
+  position           Int
+  side               TrainingSide?
+  targetRepetitions  Int?                   @map("target_repetitions")
+  targetHoldSeconds  Int?                   @map("target_hold_seconds")
+  plannedRestSeconds Int?                   @map("planned_rest_seconds")
+  exercise           TrainingPlanExercise   @relation(fields: [planExerciseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([planExerciseId, position])
+  @@index([planExerciseId])
+  @@map("training_plan_sets")
+}
+
+model TrainingSession {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  accountId           String                 @map("account_id") @db.Uuid
+  requestKey          String?                @map("request_key") @db.Uuid
+  planId              String?                @map("plan_id") @db.Uuid
+  planNameSnapshot    String?                @map("plan_name_snapshot") @db.VarChar(160)
+  title               String                 @db.VarChar(160)
+  type                TrainingType
+  localDate           DateTime               @map("local_date") @db.Date
+  status              TrainingSessionStatus  @default(PLANNED)
+  startedAt           DateTime?              @map("started_at") @db.Timestamptz(3)
+  finishedAt          DateTime?              @map("finished_at") @db.Timestamptz(3)
+  notes               String?
+  archivedAt          DateTime?              @map("archived_at") @db.Timestamptz(3)
+  recoveryOfSessionId String?                @map("recovery_of_session_id") @db.Uuid
+  correctsSessionId   String?                @map("corrects_session_id") @db.Uuid
+  correctionReason    String?                @map("correction_reason")
+  createdAt           DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  account             Account                @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  plan                TrainingPlan?          @relation(fields: [accountId, planId], references: [accountId, id], onDelete: Restrict, onUpdate: Cascade)
+  recoveryOf          TrainingSession?       @relation("TrainingRecovery", fields: [accountId, recoveryOfSessionId], references: [accountId, id], onDelete: Restrict, onUpdate: Cascade)
+  recoveries          TrainingSession[]      @relation("TrainingRecovery")
+  corrects            TrainingSession?       @relation("TrainingCorrection", fields: [accountId, correctsSessionId], references: [accountId, id], onDelete: Restrict, onUpdate: Cascade)
+  correctedBy         TrainingSession?       @relation("TrainingCorrection")
+  exercises           TrainingSessionExercise[]
+
+  @@unique([accountId, id])
+  @@unique([accountId, requestKey])
+  @@unique([accountId, correctsSessionId])
+  @@index([accountId, localDate, status])
+  @@index([accountId, type, localDate])
+  @@index([accountId, planId])
+  @@index([accountId, recoveryOfSessionId])
+  @@map("training_sessions")
+}
+
+model TrainingSessionExercise {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  accountId          String                 @map("account_id") @db.Uuid
+  sessionId          String                 @map("session_id") @db.Uuid
+  exerciseId         String?                @map("exercise_id") @db.Uuid
+  position           Int
+  exerciseName       String                 @map("exercise_name") @db.VarChar(160)
+  type               TrainingType
+  trackingMode       TrainingTrackingMode   @map("tracking_mode")
+  notes              String?
+  session            TrainingSession        @relation(fields: [accountId, sessionId], references: [accountId, id], onDelete: Restrict, onUpdate: Cascade)
+  exercise           TrainingExercise?      @relation(fields: [accountId, exerciseId], references: [accountId, id], onDelete: Restrict, onUpdate: Cascade)
+  sets               TrainingSessionSet[]
+
+  @@unique([sessionId, position])
+  @@unique([id, accountId])
+  @@index([accountId, sessionId])
+  @@index([accountId, exerciseId])
+  @@index([sessionId])
+  @@map("training_session_exercises")
+}
+
+model TrainingSessionSet {
+  id                    String                 @id @default(uuid()) @db.Uuid
+  sessionExerciseId     String                 @map("session_exercise_id") @db.Uuid
+  position              Int
+  side                  TrainingSide?
+  plannedRepetitions    Int?                   @map("planned_repetitions")
+  actualRepetitions     Int?                   @map("actual_repetitions")
+  failedAttempts        Int?                   @map("failed_attempts")
+  plannedHoldSeconds    Int?                   @map("planned_hold_seconds")
+  actualHoldSeconds     Int?                   @map("actual_hold_seconds")
+  plannedRestSeconds    Int?                   @map("planned_rest_seconds")
+  actualRestSeconds     Int?                   @map("actual_rest_seconds")
+  outcome               TrainingSetOutcome?
+  perceivedDifficulty   Int?                   @map("perceived_difficulty")
+  notes                 String?
+  exercise              TrainingSessionExercise @relation(fields: [sessionExerciseId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([sessionExerciseId, position])
+  @@index([sessionExerciseId])
+  @@map("training_session_sets")
 }
 
 model Notification {

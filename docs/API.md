@@ -107,3 +107,7 @@ The following product routes are not implemented in M2; when added, they inherit
 | Settings and exports | `/settings`, `/exports/json`, and module CSV exports |
 
 Zod validates request bodies. Feature work will add bounded list pagination, stable sorting and response schemas alongside each module.
+
+## Training (M9 released)
+
+Authenticated `/api/v1/training` routes provide exercise library and plan CRUD/archive/restore, session creation/read/update/finalization, explicit correction and missed-session recovery, filtered history, and per-exercise progress. Unsafe methods retain exact-Origin and CSRF checks; private responses use `no-store`; related records are owner-scoped. Plan and session writes use optimistic `updatedAt` values and transactions. Correction requests include `confirm`, `correctionReason`, expected update time and replacement set changes; recovery requests include confirmation, request key, target Colombo date and source update time. History filters include date range, training type, exercise, plan and status, with bounded cursor pages. See `TRAINING-M9.md` for detailed request behavior. The seventh migration is deployed; isolated PostgreSQL verification passed. The owner reported authenticated browser acceptance PASS; date and individual scenarios were not specified.

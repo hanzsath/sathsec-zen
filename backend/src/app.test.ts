@@ -42,6 +42,13 @@ describe('API foundation', () => {
     expect(await response.json()).toEqual({ error: { code: 'UNAUTHENTICATED', message: 'Sign in to continue.' } });
   });
 
+  it('protects Training library reads and keeps the response private without a database connection', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/training/exercises`);
+    expect(response.status).toBe(401);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({ error: { code: 'UNAUTHENTICATED', message: 'Sign in to continue.' } });
+  });
+
   it('issues a pre-login CSRF token in a host-only Strict cookie', async () => {
     const response = await fetch(`${baseUrl}/api/v1/auth/csrf`);
     expect(response.status).toBe(200);
