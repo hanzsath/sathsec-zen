@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { BookOpen, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound, Droplets, Dumbbell, LayoutDashboard, ListChecks, LogOut, Menu, Settings, X } from 'lucide-react';
+import { BookOpen, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound, Droplets, Dumbbell, LayoutDashboard, ListChecks, LogOut, Menu, Settings, Shield, X } from 'lucide-react';
 import { useAuth } from '../auth/auth-context';
 import { IconButton } from '../components/ui/ui';
 import './app-shell.css';
@@ -88,6 +88,7 @@ export function AppShell() {
             <div className="app-profile__identity"><span className="app-avatar" aria-hidden="true">{initials}</span><span><strong>{username}</strong><small>Personal workspace</small></span></div>
             <NavLink role="menuitem" to="/settings#account" onClick={() => { setProfileOpen(false); setMobileOpen(false); }}><CircleUserRound size={17} />Account settings</NavLink>
             <NavLink role="menuitem" to="/settings" onClick={() => { setProfileOpen(false); setMobileOpen(false); }}><Settings size={17} />Settings</NavLink>
+            <NavLink role="menuitem" to="/settings#security" onClick={() => { setProfileOpen(false); setMobileOpen(false); }}><Shield size={17} />Privacy &amp; Security</NavLink>
             <NavLink role="menuitem" to="/settings#notifications" onClick={() => { setProfileOpen(false); setMobileOpen(false); }}><span className="app-menu-icon-dot" aria-hidden="true" />Notifications</NavLink>
             <button role="menuitem" type="button" onClick={() => void signOut()} disabled={signingOut}><LogOut size={17} />{signingOut ? 'Signing out…' : 'Sign out'}</button>
           </div>}

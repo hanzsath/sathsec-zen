@@ -22,7 +22,7 @@ The frontend development server is started independently with `npm run dev:front
 
 ## Session behavior
 
-Session idle timeout defaults to 24 hours; absolute lifetime defaults to seven days. Activity timestamps are written at most every ten minutes. Sessions can coexist across devices. Authenticated `/auth/sessions` lists user-agent and timestamps (not tokens). Revoke a session, revoke other sessions, or revoke all from the API; password change also revokes every session and requires a fresh login. The UI currently exposes sign-out; session management endpoints are ready for the later Settings UI.
+Session idle timeout defaults to 24 hours; absolute lifetime defaults to seven days. Activity timestamps are written at most every ten minutes. Sessions can coexist. Settings → Privacy & Security lists up to 100 valid sessions using approximate browser/OS labels and timestamps (never tokens, hashes, or raw User-Agent), and supports confirmed revocation of another session or all other sessions. The current session is ended through the existing Sign out flow. Password change revokes every session and requires a fresh login. Recent login history is bounded and owner-linked; attempts for unknown usernames cannot be attributed to the account.
 
 ## Password change and recovery
 

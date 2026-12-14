@@ -26,8 +26,8 @@
 .timetable-time-rail { position: sticky; left: 0; z-index: 3; border-right: 1px solid var(--color-border); background: var(--color-card); }
 .timetable-time-rail > span { position: absolute; right: .5rem; transform: translateY(-.5rem); color: var(--color-text-subtle); font-size: .68rem; font-variant-numeric: tabular-nums; }
 .timetable-day-track { border-right: 1px solid var(--color-border); background: repeating-linear-gradient(to bottom, transparent 0, transparent 59px, var(--color-border) 59px, var(--color-border) 60px); }
-.timetable-day-track.is-today { background-color: rgb(251 191 36 / 2%); }
-.timetable-hour-line { position: absolute; left: 0; right: 0; border-top: 1px solid rgb(48 54 61 / 38%); pointer-events: none; }
+.timetable-day-track.is-today { background-color: rgb(232 228 221 / 3%); }
+.timetable-hour-line { position: absolute; left: 0; right: 0; border-top: 1px solid rgb(43 43 43 / 55%); pointer-events: none; }
 .timetable-block { position: absolute; z-index: 1; left: .25rem; right: .25rem; display: grid; align-content: start; gap: .2rem; min-height: 1px; overflow: hidden; padding: .35rem .45rem; border: 1px solid color-mix(in srgb, var(--activity-color) 45%, transparent); border-left: 3px solid var(--activity-color); border-radius: .45rem; background: color-mix(in srgb, var(--activity-color) 13%, var(--color-card)); color: var(--color-text); text-align: left; cursor: pointer; }
 .timetable-block:hover { background: color-mix(in srgb, var(--activity-color) 21%, var(--color-card)); }
 .timetable-block:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
@@ -76,7 +76,7 @@
 .timetable-weekday-picker, .timetable-color-picker { min-width: 0; padding: 0; border: 0; }
 .timetable-weekday-picker legend, .timetable-color-picker legend { margin-bottom: .6rem; color: var(--color-text-muted); font-size: var(--font-size-sm); }
 .timetable-weekday-picker > div { display: flex; flex-wrap: wrap; gap: .5rem; }
-.timetable-weekday-picker .ui-checkbox { min-height: 2.6rem; padding: .4rem .55rem; border: 1px solid var(--color-border); border-radius: .6rem; font-size: var(--font-size-xs); }
+.timetable-weekday-picker .ui-checkbox { min-height: 2.6rem; padding: .4rem .55rem; border: 1px solid var(--color-border); border-radius: .5rem; font-size: var(--font-size-xs); }
 .timetable-color-picker > div { display: flex; flex-wrap: wrap; gap: .65rem; }
 .timetable-color-picker button { width: 2rem; height: 2rem; border: 3px solid var(--color-card); border-radius: 50%; background: var(--activity-color); box-shadow: 0 0 0 1px var(--color-border); cursor: pointer; }
 .timetable-color-picker button[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--color-text); }

@@ -3,8 +3,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { resolve } from 'node:path';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import type { Server } from 'node:http';
+import { createServer as createTcpServer } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import argon2 from 'argon2';
 
@@ -36,6 +39,18 @@ let ownerService: typeof import('../../cli/owner.js');
 let resetLoginRequestLimitForIntegrationTest: typeof import('../../app.js').resetLoginRequestLimitForIntegrationTest;
 let hashPassword: typeof import('./security.js').hashPassword;
 let verifyPassword: typeof import('./security.js').verifyPassword;
+
+async function unusedLoopbackPort(): Promise<number> {
+  const probe = createTcpServer();
+  await new Promise<void>((resolvePort, rejectPort) => {
+    probe.once('error', rejectPort);
+    probe.listen(0, '127.0.0.1', () => resolvePort());
+  });
+  const address = probe.address();
+  if (!address || typeof address === 'string') throw new Error('Could not reserve an isolated API test port.');
+  await new Promise<void>((resolveClose, rejectClose) => probe.close((error) => error ? rejectClose(error) : resolveClose()));
+  return address.port;
+}
 
 beforeAll(async () => {
   process.env.LOG_LEVEL = 'error';
@@ -94,11 +109,11 @@ async function getCsrf(): Promise<{ token: string; cookie: string }> {
   return { token: body.csrfToken, cookie };
 }
 
-async function signIn(pass = password) {
+async function signIn(pass = password, userAgent?: string) {
   const preAuth = await getCsrf();
   const response = await fetch(`${baseUrl}/api/v1/auth/login`, {
     method: 'POST',
-    headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: preAuth.cookie, 'X-CSRF-Token': preAuth.token },
+    headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: preAuth.cookie, 'X-CSRF-Token': preAuth.token, ...(userAgent ? { 'User-Agent': userAgent } : {}) },
     body: JSON.stringify({ username, password: pass }),
   });
   const body = response.status === 200 ? await response.json() as { account: { id: string }; csrfToken: string } : null;
@@ -288,25 +303,27 @@ describe('isolated PostgreSQL authentication integration', () => {
     const accountKey = sha256(`account:${username}`);
     const restricted = await prisma.loginAttempt.findUnique({ where: { scopeKey: accountKey } });
     expect(restricted.restrictedUntil).toBeInstanceOf(Date);
+    const port = await unusedLoopbackPort();
+    const isolatedStorage = await mkdtemp(join(tmpdir(), 'sathsec-zen-auth-restart-'));
     const restarted = spawn(process.execPath, [resolve(process.cwd(), 'dist/server.js')], {
-      env: { ...process.env, NODE_ENV: 'test', API_PORT: '43117', LOG_LEVEL: 'silent', LOGIN_REQUESTS_PER_MINUTE: '200' },
+      env: { ...process.env, NODE_ENV: 'test', API_PORT: String(port), LOG_LEVEL: 'silent', LOGIN_REQUESTS_PER_MINUTE: '200', KNOWLEDGE_STORAGE_DIR: isolatedStorage },
       stdio: 'ignore',
     });
     try {
       let ready = false;
-      for (let attempt = 0; attempt < 50; attempt += 1) {
+      for (let attempt = 0; attempt < 150; attempt += 1) {
         if (restarted.exitCode !== null) break;
         try {
-          ready = (await fetch('http://127.0.0.1:43117/api/v1/health/live')).status === 200;
+          ready = (await fetch(`http://127.0.0.1:${port}/api/v1/health/live`)).status === 200;
           if (ready) break;
         } catch { /* Wait for the isolated child API to bind. */ }
         await new Promise((resolveDelay) => setTimeout(resolveDelay, 100));
       }
       expect(ready).toBe(true);
-      const preAuth = await fetch('http://127.0.0.1:43117/api/v1/auth/csrf');
+      const preAuth = await fetch(`http://127.0.0.1:${port}/api/v1/auth/csrf`);
       const csrfBody = await preAuth.json() as { csrfToken: string };
       const csrfCookie = preAuth.headers.getSetCookie().find((value) => value.startsWith('sathsec_zen_csrf='))!.split(';', 1)[0]!;
-      const denied = await fetch('http://127.0.0.1:43117/api/v1/auth/login', {
+      const denied = await fetch(`http://127.0.0.1:${port}/api/v1/auth/login`, {
         method: 'POST',
         headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: csrfCookie, 'X-CSRF-Token': csrfBody.csrfToken },
         body: JSON.stringify({ username, password }),
@@ -316,6 +333,7 @@ describe('isolated PostgreSQL authentication integration', () => {
     } finally {
       restarted.kill('SIGTERM');
       if (restarted.exitCode === null) await once(restarted, 'exit');
+      await rm(isolatedStorage, { recursive: true, force: true });
     }
     await prisma.loginAttempt.update({ where: { scopeKey: accountKey }, data: { restrictedUntil: new Date(Date.now() - 1) } });
     await prisma.loginAttempt.updateMany({ where: { scope: 'IP' }, data: { restrictedUntil: new Date(Date.now() - 1) } });
@@ -335,6 +353,81 @@ describe('isolated PostgreSQL authentication integration', () => {
     expect((await unsafe('/sessions/revoke-all', current.cookies, csrf)).status).toBe(200);
     expect((await prisma.session.findMany()).every((item: { revokedAt: Date | null }) => item.revokedAt instanceof Date)).toBe(true);
     expect((await fetch(`${baseUrl}/api/v1/auth/me`, { headers: { Cookie: current.cookies } })).status).toBe(401);
+  });
+
+  it('lists only valid owner sessions with current-session context and safely revokes other sessions', async () => {
+    await bootstrap();
+    const current = await signIn(password, 'Mozilla/5.0 (X11; Linux x86_64) Firefox/132.0');
+    const other = await signIn(password, 'Mozilla/5.0 (Linux; Android 15) Chrome/131.0 Mobile Safari/537.36');
+    const currentToken = current.cookies.split('; ').find((cookie) => cookie.startsWith('sathsec_zen_session='))!.split('=', 2)[1]!;
+    const otherToken = other.cookies.split('; ').find((cookie) => cookie.startsWith('sathsec_zen_session='))!.split('=', 2)[1]!;
+    const currentRow = await prisma.session.findUnique({ where: { tokenHash: sha256(currentToken) } });
+    const otherRow = await prisma.session.findUnique({ where: { tokenHash: sha256(otherToken) } });
+    const owner = await prisma.account.findUnique({ where: { username } });
+    const past = new Date(Date.now() - 60_000);
+    const future = new Date(Date.now() + 60_000);
+    await prisma.session.createMany({ data: [
+      { accountId: owner.id, tokenHash: sha256('expired-session-fixture'), csrfTokenHash: sha256('expired-csrf-fixture'), createdAt: past, expiresAt: past, absoluteExpiresAt: future, userAgent: 'must not be shown' },
+      { accountId: owner.id, tokenHash: sha256('revoked-session-fixture'), csrfTokenHash: sha256('revoked-csrf-fixture'), createdAt: past, expiresAt: future, absoluteExpiresAt: future, revokedAt: past, userAgent: 'must not be shown' },
+    ] });
+
+    const listed = await fetch(`${baseUrl}/api/v1/auth/sessions`, { headers: { Cookie: current.cookies, 'X-Forwarded-For': '203.0.113.99' } });
+    expect(listed.status).toBe(200);
+    expect(listed.headers.get('cache-control')).toContain('no-store');
+    const listing = await listed.json() as { sessions: Array<Record<string, unknown>> };
+    expect(listing.sessions).toHaveLength(2);
+    expect(listing.sessions.filter((session) => session.current)).toHaveLength(1);
+    expect(listing.sessions.find((session) => session.current)).toMatchObject({ id: currentRow.id, browser: 'Firefox', operatingSystem: 'Linux' });
+    expect(listing.sessions.find((session) => session.id === otherRow.id)).toMatchObject({ browser: 'Chrome/Chromium', operatingSystem: 'Android', current: false });
+    expect(JSON.stringify(listing)).not.toMatch(/userAgent|tokenHash|csrfTokenHash|must not be shown|203\.0\.113\.99/i);
+
+    const currentCsrf = current.body!.csrfToken;
+    const currentDelete = await unsafe(`/sessions/${currentRow.id}`, current.cookies, currentCsrf, undefined, 'DELETE');
+    expect(currentDelete.status).toBe(409);
+    const concurrentDeletes = await Promise.all([
+      unsafe(`/sessions/${otherRow.id}`, current.cookies, currentCsrf, undefined, 'DELETE'),
+      unsafe(`/sessions/${otherRow.id}`, current.cookies, currentCsrf, undefined, 'DELETE'),
+    ]);
+    expect(concurrentDeletes.map((response) => response.status)).toEqual([204, 204]);
+    expect(await prisma.securityEvent.count({ where: { eventType: 'SESSION_REVOKED' } })).toBe(1);
+    expect((await fetch(`${baseUrl}/api/v1/auth/me`, { headers: { Cookie: other.cookies } })).status).toBe(401);
+    expect((await fetch(`${baseUrl}/api/v1/auth/me`, { headers: { Cookie: current.cookies } })).status).toBe(200);
+
+    const additional = await signIn();
+    const bulk = await unsafe('/sessions/revoke-others', current.cookies, currentCsrf);
+    expect(bulk.status).toBe(200);
+    expect(await bulk.json()).toEqual({ revoked: 1 });
+    expect((await fetch(`${baseUrl}/api/v1/auth/me`, { headers: { Cookie: additional.cookies } })).status).toBe(401);
+    expect((await fetch(`${baseUrl}/api/v1/auth/me`, { headers: { Cookie: current.cookies } })).status).toBe(200);
+    expect(await prisma.session.count({ where: { revokedAt: null, expiresAt: { gt: new Date() }, absoluteExpiresAt: { gt: new Date() } } })).toBe(1);
+  });
+
+  it('returns bounded owner-attributed login history without raw user-agent or event metadata', async () => {
+    await bootstrap();
+    const signedIn = await signIn(password, 'Mozilla/5.0 (X11; Linux x86_64) Firefox/132.0');
+    await signIn('wrong password for login history');
+    const unknownCsrf = await getCsrf();
+    const unknownAccountLogin = await fetch(`${baseUrl}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: unknownCsrf.cookie, 'X-CSRF-Token': unknownCsrf.token },
+      body: JSON.stringify({ username: 'unknown-integration-account', password: 'unknown account passphrase' }),
+    });
+    expect(unknownAccountLogin.status).toBe(401);
+
+    const response = await fetch(`${baseUrl}/api/v1/auth/login-history?limit=10`, { headers: { Cookie: signedIn.cookies } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    const result = await response.json() as { events: Array<Record<string, unknown>> };
+    expect(result.events.map((event) => event.eventType)).toEqual(['LOGIN_FAILED', 'LOGIN_SUCCEEDED']);
+    expect(result.events[0]).toMatchObject({ browser: 'Unknown browser', operatingSystem: 'Unknown operating system' });
+    expect(result.events[1]).toMatchObject({ browser: 'Firefox', operatingSystem: 'Linux' });
+    expect(result.events.every((event) => typeof event.occurredAt === 'string')).toBe(true);
+    expect(new Date(result.events[0]!.occurredAt as string).getTime()).toBeGreaterThanOrEqual(new Date(result.events[1]!.occurredAt as string).getTime());
+    expect(JSON.stringify(result)).not.toMatch(/metadata|sessionId|userAgent|tokenHash|csrfTokenHash|passwordHash|unknown-integration-account|unknown account passphrase|accountKey|ipKey/i);
+    expect(await prisma.securityEvent.count({ where: { accountId: null, eventType: 'LOGIN_FAILED' } })).toBe(1);
+    const bounded = await fetch(`${baseUrl}/api/v1/auth/login-history?limit=1`, { headers: { Cookie: signedIn.cookies } });
+    expect((await bounded.json() as { events: unknown[] }).events).toHaveLength(1);
+    expect((await fetch(`${baseUrl}/api/v1/auth/login-history?limit=51`, { headers: { Cookie: signedIn.cookies } })).status).toBe(422);
   });
 
   it('rejects malformed cookies and unauthenticated personal endpoints without exposing details', async () => {

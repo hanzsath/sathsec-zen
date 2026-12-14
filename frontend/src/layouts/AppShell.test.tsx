@@ -68,7 +68,7 @@ describe('authenticated application shell', () => {
     expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Sign out' }));
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
     expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Notifications' }));
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual(expect.arrayContaining(['Account settings', 'Settings', 'Notifications', 'Sign out']));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual(expect.arrayContaining(['Account settings', 'Settings', 'Privacy & Security', 'Notifications', 'Sign out']));
     await user.click(screen.getByRole('menuitem', { name: 'Notifications' }));
     expect(screen.getByRole('heading', { name: 'Settings content' })).toBeTruthy();
   });

@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Server } from 'node:http';
 import { loginScopeKeys } from './login-protection.js';
+import { randomToken, sha256 } from './security.js';
 
 const state = vi.hoisted(() => ({
   account: null as Record<string, any> | null,
@@ -46,12 +47,25 @@ vi.mock('../../db/prisma.js', () => {
       }),
       create: vi.fn(async ({ data }: any) => { const session = { id: crypto.randomUUID(), ...data, revokedAt: null }; state.sessions.set(data.tokenHash, session); return session; }),
       updateMany: vi.fn(async ({ where, data }: any) => {
-        const session = [...state.sessions.values()].find((item) => (!where.id || item.id === where.id) && (!where.accountId || item.accountId === where.accountId));
-        if (session && (!where.revokedAt || session.revokedAt === where.revokedAt)) Object.assign(session, data);
-        return { count: session ? 1 : 0 };
+        const sessions = [...state.sessions.values()].filter((item) => (!where.id || (typeof where.id === 'string' ? item.id === where.id : (where.id.not === undefined || item.id !== where.id.not)))
+          && (!where.accountId || item.accountId === where.accountId)
+          && (where.revokedAt === undefined || item.revokedAt === where.revokedAt)
+          && (!where.expiresAt?.gt || item.expiresAt > where.expiresAt.gt)
+          && (!where.absoluteExpiresAt?.gt || item.absoluteExpiresAt > where.absoluteExpiresAt.gt));
+        for (const session of sessions) Object.assign(session, data);
+        return { count: sessions.length };
       }),
       update: vi.fn(async ({ where, data }: any) => { const session = [...state.sessions.values()].find((item) => item.id === where.id); if (session) Object.assign(session, data); return session; }),
-      findMany: vi.fn(async () => [...state.sessions.values()]),
+      findMany: vi.fn(async ({ where = {}, take, orderBy, select }: any = {}) => {
+        let sessions = [...state.sessions.values()].filter((item) => (!where.accountId || item.accountId === where.accountId)
+          && (!where.id || (typeof where.id === 'string' ? item.id === where.id : !where.id.in || where.id.in.includes(item.id)))
+          && (where.revokedAt === undefined || item.revokedAt === where.revokedAt)
+          && (!where.expiresAt?.gt || item.expiresAt > where.expiresAt.gt)
+          && (!where.absoluteExpiresAt?.gt || item.absoluteExpiresAt > where.absoluteExpiresAt.gt));
+        if (orderBy) sessions.sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
+        if (typeof take === 'number') sessions = sessions.slice(0, take);
+        return sessions.map((session) => select ? Object.fromEntries(Object.keys(select).filter((key) => select[key]).map((key) => [key, session[key]])) : session);
+      }),
     },
     loginAttempt: {
       findMany: vi.fn(async ({ where }: any) => {
@@ -65,7 +79,13 @@ vi.mock('../../db/prisma.js', () => {
         return { count: 0 };
       }),
     },
-    securityEvent: { create: vi.fn(async ({ data }: any) => { state.events.push(data); return data; }) },
+    securityEvent: {
+      create: vi.fn(async ({ data }: any) => { const event = { id: crypto.randomUUID(), occurredAt: new Date(), ...data }; state.events.push(event); return event; }),
+      findMany: vi.fn(async ({ where, take }: any) => state.events
+        .filter((event) => event.accountId === where.accountId && where.eventType.in.includes(event.eventType))
+        .sort((left, right) => right.occurredAt.getTime() - left.occurredAt.getTime() || right.id.localeCompare(left.id))
+        .slice(0, take)),
+    },
     $executeRaw: vi.fn(async (_strings: TemplateStringsArray, ...values: any[]) => {
       const [scope, scopeKey] = [values[1], values[2]];
       const now = values[3] as Date;
@@ -97,6 +117,7 @@ vi.mock('../../db/prisma.js', () => {
 let baseUrl = '';
 let server: Server;
 let passwordHash = '';
+let resetLoginLimit: (peerAddress: string) => void;
 
 beforeAll(async () => {
   process.env.DATABASE_URL ??= 'postgresql://test:test@127.0.0.1:55432/test';
@@ -105,7 +126,8 @@ beforeAll(async () => {
   process.env.COOKIE_SECURE = 'false';
   const { hashPassword } = await import('./security.js');
   passwordHash = await hashPassword('correct horse battery');
-  const { app } = await import('../../app.js');
+  const { app, resetLoginRequestLimitForIntegrationTest } = await import('../../app.js');
+  resetLoginLimit = resetLoginRequestLimitForIntegrationTest;
   server = await new Promise<Server>((resolve) => {
     const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
   });
@@ -115,6 +137,8 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  resetLoginLimit('::ffff:127.0.0.1');
+  resetLoginLimit('127.0.0.1');
   state.account = { id: 'd84b3c48-6b2d-4fbe-9cae-1be9634f4f6d', singletonKey: 1, username: 'owner', displayName: 'Owner', passwordHash };
   state.sessions.clear();
   state.attempts.clear();
@@ -268,5 +292,109 @@ describe('authentication HTTP behavior', () => {
     stored.revokedAt = new Date();
     const revoked = await fetch(`${baseUrl}/api/v1/auth/me`, { headers: { Cookie: sessionCookie } });
     expect(revoked.status).toBe(401);
+  });
+
+  it('lists only valid owner sessions and returns informational labels rather than raw user-agent data', async () => {
+    const preAuth = await csrf();
+    const signedIn = await login(preAuth.token, preAuth.cookie);
+    const sessionCookie = signedIn.headers.getSetCookie().find((value) => value.startsWith('sathsec_zen_session='))!.split(';', 1)[0]!;
+    const current = [...state.sessions.values()][0]!;
+    current.userAgent = 'Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0 Safari/537.36';
+    const now = new Date();
+    const addSession = (key: string, values: Record<string, unknown>) => state.sessions.set(key, {
+      id: crypto.randomUUID(), accountId: state.account!.id, tokenHash: 'secret-token-hash', csrfTokenHash: 'secret-csrf-hash',
+      createdAt: now, lastSeenAt: now, expiresAt: new Date(now.getTime() + 60_000), absoluteExpiresAt: new Date(now.getTime() + 120_000), revokedAt: null,
+      userAgent: 'Mozilla/5.0 (Linux; Android 15) Chrome/131.0 Mobile Safari/537.36', ...values,
+    });
+    addSession('other-valid', {});
+    addSession('expired', { expiresAt: new Date(now.getTime() - 1) });
+    addSession('revoked', { revokedAt: now });
+    addSession('other-owner', { accountId: '4bf15c9b-0bb5-4e31-b6ab-5709690d41ec' });
+
+    const response = await fetch(`${baseUrl}/api/v1/auth/sessions`, { headers: { Cookie: sessionCookie, 'X-Forwarded-For': '203.0.113.99' } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    const body = await response.json() as { sessions: Array<Record<string, unknown>> };
+    expect(body.sessions).toHaveLength(2);
+    expect(body.sessions.find((item) => item.current)).toMatchObject({ browser: 'Chrome/Chromium', operatingSystem: 'Linux' });
+    expect(body.sessions.some((item) => item.browser === 'Chrome/Chromium' && item.operatingSystem === 'Android')).toBe(true);
+    expect(JSON.stringify(body)).not.toMatch(/userAgent|tokenHash|csrfTokenHash|secret-token|secret-csrf|passwordHash|203\.0\.113\.99|clientIp|ipAddress/i);
+    expect(state.prisma.session.findMany.mock.calls.at(-1)?.[0]).toMatchObject({ take: 100, where: { accountId: state.account!.id, revokedAt: null } });
+  });
+
+  it('revokes only other owner sessions and prevents the individual revoke route from ending the current session', async () => {
+    const preAuth = await csrf();
+    const signedIn = await login(preAuth.token, preAuth.cookie);
+    const body = await signedIn.json() as { csrfToken: string };
+    const cookies = signedIn.headers.getSetCookie();
+    const sessionCookie = cookies.find((value) => value.startsWith('sathsec_zen_session='))!.split(';', 1)[0]!;
+    const csrfCookie = cookies.find((value) => value.startsWith('sathsec_zen_csrf='))!.split(';', 1)[0]!;
+    const current = [...state.sessions.values()][0]!;
+    const otherToken = randomToken();
+    const other = { ...current, id: crypto.randomUUID(), tokenHash: sha256(otherToken), csrfTokenHash: sha256(randomToken()), revokedAt: null };
+    state.sessions.set(other.tokenHash, other);
+    const headers = { Origin: 'http://localhost:5174', Cookie: `${sessionCookie}; ${csrfCookie}`, 'X-CSRF-Token': body.csrfToken };
+
+    const currentRevoke = await fetch(`${baseUrl}/api/v1/auth/sessions/${current.id}`, { method: 'DELETE', headers });
+    expect(currentRevoke.status).toBe(409);
+    expect(current.revokedAt).toBeNull();
+    const revokeOther = await fetch(`${baseUrl}/api/v1/auth/sessions/${other.id}`, { method: 'DELETE', headers });
+    expect(revokeOther.status).toBe(204);
+    expect(other.revokedAt).toBeInstanceOf(Date);
+    expect((await fetch(`${baseUrl}/api/v1/auth/me`, { headers: { Cookie: sessionCookie } })).status).toBe(200);
+    expect((await fetch(`${baseUrl}/api/v1/auth/me`, { headers: { Cookie: `sathsec_zen_session=${otherToken}` } })).status).toBe(401);
+    const secondOtherToken = randomToken();
+    const secondOther = { ...other, id: crypto.randomUUID(), tokenHash: sha256(secondOtherToken), revokedAt: null };
+    state.sessions.set(secondOther.tokenHash, secondOther);
+    const bulk = await fetch(`${baseUrl}/api/v1/auth/sessions/revoke-others`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+    expect(bulk.status).toBe(200);
+    expect(await bulk.json()).toEqual({ revoked: 1 });
+    expect(secondOther.revokedAt).toBeInstanceOf(Date);
+    expect(current.revokedAt).toBeNull();
+    expect((await fetch(`${baseUrl}/api/v1/auth/me`, { headers: { Cookie: sessionCookie } })).status).toBe(200);
+    const badOrigin = await fetch(`${baseUrl}/api/v1/auth/sessions/${other.id}`, { method: 'DELETE', headers: { ...headers, Origin: 'https://untrusted.invalid' } });
+    expect(badOrigin.status).toBe(403);
+    const missingCsrf = await fetch(`${baseUrl}/api/v1/auth/sessions/revoke-others`, { method: 'POST', headers: { Origin: 'http://localhost:5174', Cookie: sessionCookie } });
+    expect(missingCsrf.status).toBe(403);
+  });
+
+  it('joins successful sign-in history to safe browser labels without returning event metadata', async () => {
+    const preAuth = await csrf();
+    const signedIn = await login(preAuth.token, preAuth.cookie);
+    const sessionCookie = signedIn.headers.getSetCookie().find((value) => value.startsWith('sathsec_zen_session='))!.split(';', 1)[0]!;
+    [...state.sessions.values()][0]!.userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/132.0';
+    const response = await fetch(`${baseUrl}/api/v1/auth/login-history`, { headers: { Cookie: sessionCookie } });
+    expect(response.status).toBe(200);
+    const result = await response.json() as { events: Array<Record<string, unknown>> };
+    expect(result.events).toHaveLength(1);
+    expect(result.events[0]).toMatchObject({ eventType: 'LOGIN_SUCCEEDED', browser: 'Firefox', operatingSystem: 'Windows' });
+    expect(JSON.stringify(result)).not.toMatch(/metadata|sessionId|tokenHash|csrf|passwordHash/i);
+    expect(state.prisma.session.findMany.mock.calls.at(-1)?.[0]).toMatchObject({ where: { accountId: state.account!.id } });
+  });
+
+  it('returns a bounded owner-scoped login history without security-event metadata', async () => {
+    const preAuth = await csrf();
+    const signedIn = await login(preAuth.token, preAuth.cookie);
+    const sessionCookie = signedIn.headers.getSetCookie().find((value) => value.startsWith('sathsec_zen_session='))!.split(';', 1)[0]!;
+    const current = [...state.sessions.values()][0]!;
+    current.userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile Safari/604';
+    const now = new Date();
+    state.events.push(
+      { id: crypto.randomUUID(), accountId: state.account!.id, eventType: 'LOGIN_FAILED', occurredAt: new Date(now.getTime() + 1000), metadata: { accountKey: 'sensitive-account-hash', ipKey: 'sensitive-ip-hash' } },
+      { id: crypto.randomUUID(), accountId: state.account!.id, eventType: 'LOGIN_TEMPORARILY_RESTRICTED', occurredAt: new Date(now.getTime() + 2000), metadata: { accountKey: 'sensitive-account-hash' } },
+      { id: crypto.randomUUID(), accountId: '4bf15c9b-0bb5-4e31-b6ab-5709690d41ec', eventType: 'LOGIN_FAILED', occurredAt: new Date(now.getTime() + 3000), metadata: { accountKey: 'other-owner' } },
+    );
+
+    const response = await fetch(`${baseUrl}/api/v1/auth/login-history?limit=2`, { headers: { Cookie: sessionCookie } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    const result = await response.json() as { events: Array<Record<string, unknown>> };
+    expect(result.events).toHaveLength(2);
+    expect(result.events.map((event) => event.eventType)).toEqual(['LOGIN_TEMPORARILY_RESTRICTED', 'LOGIN_FAILED']);
+    expect(result.events.every((event) => event.browser === 'Unknown browser' && event.operatingSystem === 'Unknown operating system')).toBe(true);
+    expect(JSON.stringify(result)).not.toMatch(/metadata|accountKey|ipKey|sensitive|userAgent|tokenHash|passwordHash/i);
+    expect(state.prisma.securityEvent.findMany.mock.calls.at(-1)?.[0]).toMatchObject({ take: 2, where: { accountId: state.account!.id } });
+    expect((await fetch(`${baseUrl}/api/v1/auth/login-history?limit=51`, { headers: { Cookie: sessionCookie } })).status).toBe(422);
+    expect((await fetch(`${baseUrl}/api/v1/auth/login-history?unexpected=1`, { headers: { Cookie: sessionCookie } })).status).toBe(422);
   });
 });

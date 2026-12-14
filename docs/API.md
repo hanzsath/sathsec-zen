@@ -28,9 +28,10 @@ Every auth response, including errors, carries `Cache-Control: no-store` and `Pr
 | `POST /auth/logout` | Origin and CSRF; session optional | Revokes the current session when still valid, clears both cookies even for an expired session, returns `204`. |
 | `GET /auth/me` | Session | Returns `{account:{id,username}}`; no hash or session identifiers. |
 | `POST /auth/password/change` | Session + Origin and CSRF | Body `{currentPassword,newPassword,confirmPassword}`. Success changes the Argon2id hash, revokes all sessions, clears cookies and returns `204`; sign in again. |
-| `GET /auth/sessions` | Session | Returns active session metadata, marks the current session, excludes token/hash fields. |
-| `DELETE /auth/sessions/:id` | Session + Origin and CSRF | Revokes a session belonging to the owner; returns `204`. Deleting the current one also clears cookies. |
-| `POST /auth/sessions/revoke-others` | Session + Origin and CSRF | Revokes all other sessions; returns `{revoked}`. |
+| `GET /auth/sessions` | Session | Returns at most 100 unrevoked, idle-valid and absolute-valid owner sessions with timestamps, approximate browser/OS labels, and a server-context current-session flag. Tokens, hashes and raw User-Agent are excluded. |
+| `GET /auth/login-history?limit=20` | Session | Returns up to 50 owner-linked successful, failed and temporarily restricted login events ordered by `occurredAt` then id. Only safe event fields and best-effort browser/OS labels are returned; unknown-account failures are not attributable. |
+| `DELETE /auth/sessions/:id` | Session + Origin and CSRF | Revokes another unexpired owner session; returns `204`. The current session returns `409 CURRENT_SESSION`; use `/auth/logout`. |
+| `POST /auth/sessions/revoke-others` | Session + Origin and CSRF | Revokes other currently valid sessions while preserving the current session; returns `{revoked}`. |
 | `POST /auth/sessions/revoke-all` | Session + Origin and CSRF | Revokes all sessions and clears cookies; returns `{revoked}`. |
 
 All unsafe requests require an exact allowlisted `Origin`, reject `Sec-Fetch-Site: cross-site`, and send `X-CSRF-Token` matching the host-only CSRF cookie. Authenticated requests also compare its SHA-256 digest with the current session’s stored CSRF hash. Login uses the pre-login double-submit token plus Origin validation to prevent login CSRF. No wildcard credentialed CORS is enabled.

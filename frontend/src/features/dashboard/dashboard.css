@@ -2,7 +2,7 @@
 .dashboard-intro { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .dashboard-intro .ui-page-header { margin: 0; }
 .dashboard-intro > .ui-dropdown { flex: 0 0 auto; margin-top: .15rem; }
-.dashboard-intro .ui-dropdown__trigger { width: 2.5rem; min-height: 2.5rem; border-radius: .65rem; color: var(--color-text-muted); }
+.dashboard-intro .ui-dropdown__trigger { width: 2.5rem; min-height: 2.5rem; border-radius: .5rem; color: var(--color-text-muted); }
 .dashboard-intro .ui-dropdown__trigger:hover { background: var(--color-elevated); color: var(--color-text); }
 .dashboard-notifications { width: min(17rem, calc(100vw - 3rem)); padding: .25rem; }
 .dashboard-notifications h2 { font-size: .9rem; }
@@ -17,7 +17,7 @@
 .dashboard-panel .ui-section-header h2 { font-size: .95rem; }
 .dashboard-panel .ui-section-header .dashboard-text-link { flex: 0 0 auto; font-size: .76rem; }
 .dashboard-list { display: grid; margin: 0; padding: 0; list-style: none; }
-.dashboard-list li + li { border-top: 1px solid rgb(48 54 61 / 70%); }
+.dashboard-list li + li { border-top: 1px solid rgb(43 43 43 / 80%); }
 .dashboard-list li > a { min-height: 2.65rem; display: flex; align-items: center; justify-content: space-between; gap: .6rem; color: var(--color-text); font-size: .82rem; text-decoration: none; }
 .dashboard-list li > a:hover span:first-child { color: var(--color-accent); }
 .dashboard-list li > a > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -50,7 +50,7 @@
 .dashboard-recent small { color: var(--color-text-muted); font-size: .7rem; }
 .dashboard-article-title { display: flex; align-items: center; gap: .45rem; }
 .dashboard-list li small { flex: 0 0 auto; color: var(--color-text-muted); font-size: .7rem; }
-.dashboard-error { display: flex; align-items: flex-start; gap: .9rem; border-color: rgb(248 113 113 / 35%); }
+.dashboard-error { display: flex; align-items: flex-start; gap: .9rem; border-color: rgb(217 104 104 / 35%); }
 .dashboard-error > svg { color: var(--color-error); }
 .dashboard-error h1 { font-size: 1.1rem; }
 .dashboard-error p { margin: .4rem 0 .8rem; color: var(--color-text-muted); font-size: .85rem; }

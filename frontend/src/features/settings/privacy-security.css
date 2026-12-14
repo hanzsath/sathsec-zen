@@ -1,0 +1,31 @@
+.privacy-security { display: grid; gap: 1rem; }
+.privacy-security__intro h2 { font-size: var(--font-size-xl); letter-spacing: -.025em; }
+.privacy-security__intro p { margin-top: .35rem; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.privacy-security__card { min-width: 0; padding: 1.15rem; }
+.privacy-security__note { margin-top: .8rem; color: var(--color-text-muted); font-size: var(--font-size-xs); line-height: 1.5; }
+.privacy-session-list, .privacy-login-list { display: grid; gap: .55rem; margin: .9rem 0 0; padding: 0; list-style: none; }
+.privacy-session { display: flex; align-items: flex-start; gap: .8rem; padding: .8rem; border: 1px solid var(--color-border); border-radius: .5rem; background: var(--color-elevated); }
+.privacy-session__icon { display: grid; width: 2rem; height: 2rem; flex: 0 0 2rem; place-items: center; border-radius: .5rem; background: rgb(232 228 221 / 6%); color: var(--color-accent); }
+.privacy-session__details { min-width: 0; flex: 1; display: grid; gap: .28rem; }
+.privacy-session__title { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+.privacy-session__title strong { font-size: .88rem; }
+.privacy-session__details > span, .privacy-session__details small { color: var(--color-text-muted); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
+.privacy-login-list li { display: grid; grid-template-columns: .55rem minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .7rem .2rem; border-bottom: 1px solid var(--color-border); }
+.privacy-login-list__marker { width: .5rem; height: .5rem; border-radius: 50%; background: var(--color-warning); }
+.privacy-login-list__marker--success { background: var(--color-success); }
+.privacy-login-list__marker--error { background: var(--color-error); }
+.privacy-login-list li > div { min-width: 0; display: grid; gap: .2rem; }
+.privacy-login-list strong { font-size: .82rem; }
+.privacy-login-list span, .privacy-login-list time { color: var(--color-text-muted); font-size: var(--font-size-xs); }
+.privacy-login-list time { text-align: right; white-space: nowrap; }
+.privacy-password-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; max-width: 48rem; }
+.privacy-password-form .ui-button { justify-self: start; }
+@media (max-width: 640px) {
+  .privacy-security__card { padding: .9rem; }
+  .privacy-session { flex-wrap: wrap; }
+  .privacy-session__details { flex-basis: calc(100% - 3rem); }
+  .privacy-session > .ui-button { margin-left: 2.8rem; }
+  .privacy-login-list li { grid-template-columns: .55rem minmax(0, 1fr); }
+  .privacy-login-list time { grid-column: 2; text-align: left; }
+  .privacy-password-form { grid-template-columns: 1fr; }
+}

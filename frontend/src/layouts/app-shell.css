@@ -3,30 +3,30 @@
 .app-sidebar { position: fixed; z-index: 30; inset: 0 auto 0 0; width: var(--sidebar-width); display: flex; flex-direction: column; padding: .8rem .65rem .7rem; border-right: 1px solid var(--color-border); background: var(--color-sidebar); transition: width var(--motion-fast), transform var(--motion-fast); }
 .app-sidebar__brand-row { min-height: 2.85rem; display: flex; align-items: center; justify-content: space-between; gap: .35rem; padding: 0 .25rem .4rem; }
 .app-brand { min-width: 0; display: flex; align-items: center; gap: .65rem; font-size: .92rem; font-weight: 650; letter-spacing: -.025em; white-space: nowrap; }
-.app-brand__mark { width: 1.8rem; height: 1.8rem; flex: 0 0 1.8rem; display: grid; place-items: center; border: 1px solid rgb(167 139 250 / 32%); border-radius: .6rem; background: rgb(167 139 250 / 9%); }
+.app-brand__mark { width: 1.8rem; height: 1.8rem; flex: 0 0 1.8rem; display: grid; place-items: center; border: 1px solid rgb(232 228 221 / 16%); border-radius: .5rem; background: rgb(232 228 221 / 5%); }
 .app-brand__mark span { width: .72rem; height: .9rem; border: 1.5px solid var(--color-accent); border-radius: 100% 0 100% 0; transform: rotate(-28deg); }
 .app-collapse-button { width: 2rem; height: 2rem; min-height: 2rem; flex: 0 0 2rem; display: grid; place-items: center; padding: 0; border: 0; border-radius: .5rem; background: transparent; color: var(--color-text-muted); cursor: pointer; }
 .app-collapse-button:hover { background: var(--color-elevated); color: var(--color-text); }
 .app-nav { min-height: 0; flex: 1; display: grid; align-content: start; gap: .2rem; margin-top: .9rem; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
-.app-nav__link { position: relative; min-height: 2.55rem; display: flex; align-items: center; gap: .75rem; padding: .45rem .68rem; overflow: hidden; border-radius: .62rem; color: var(--color-text-muted); font-size: .86rem; text-decoration: none; white-space: nowrap; transition: background var(--motion-fast), color var(--motion-fast); }
+.app-nav__link { position: relative; min-height: 2.55rem; display: flex; align-items: center; gap: .75rem; padding: .45rem .68rem; overflow: hidden; border-radius: .45rem; color: var(--color-text-muted); font-size: .86rem; text-decoration: none; white-space: nowrap; transition: background var(--motion-fast), color var(--motion-fast); }
 .app-nav__link svg { flex: 0 0 1.15rem; }
-.app-nav__link:hover { background: rgb(148 163 184 / 8%); color: var(--color-text); }
-.app-nav__link.is-active { background: rgb(167 139 250 / 12%); color: var(--color-accent); font-weight: 580; }
+.app-nav__link:hover { background: rgb(232 228 221 / 5%); color: var(--color-text); }
+.app-nav__link.is-active { background: rgb(232 228 221 / 7%); color: var(--color-accent); font-weight: 580; }
 .app-nav__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .app-sidebar__bottom { position: relative; padding-top: .65rem; border-top: 1px solid var(--color-border); }
 .app-profile { position: relative; }
-.app-profile__trigger { width: 100%; min-height: 3.1rem; display: flex; align-items: center; gap: .65rem; padding: .4rem .42rem; border: 0; border-radius: .65rem; background: transparent; text-align: left; cursor: pointer; }
+.app-profile__trigger { width: 100%; min-height: 3.1rem; display: flex; align-items: center; gap: .65rem; padding: .4rem .42rem; border: 0; border-radius: .5rem; background: transparent; text-align: left; cursor: pointer; }
 .app-profile__trigger:hover, .app-profile__trigger[aria-expanded="true"] { background: var(--color-elevated); }
-.app-avatar { width: 2rem; height: 2rem; flex: 0 0 2rem; display: grid; place-items: center; border: 1px solid rgb(167 139 250 / 35%); border-radius: 50%; background: rgb(167 139 250 / 12%); color: var(--color-accent); font-size: .72rem; font-weight: 700; }
+.app-avatar { width: 2rem; height: 2rem; flex: 0 0 2rem; display: grid; place-items: center; border: 1px solid rgb(232 228 221 / 18%); border-radius: 50%; background: rgb(232 228 221 / 7%); color: var(--color-accent); font-size: .72rem; font-weight: 700; }
 .app-profile__text { min-width: 0; flex: 1; display: grid; gap: .12rem; }
 .app-profile__text strong, .app-profile__identity strong { overflow: hidden; color: var(--color-text); font-size: .8rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .app-profile__text small, .app-profile__identity small { color: var(--color-text-muted); font-size: .7rem; }
 .app-profile__chevron { flex: 0 0 auto; color: var(--color-text-muted); }
-.app-profile__menu { position: absolute; z-index: 80; inset: auto auto calc(100% + .55rem) 0; width: min(17rem, calc(100vw - 2rem)); padding: .4rem; border: 1px solid var(--color-border); border-radius: .8rem; background: var(--color-elevated); box-shadow: var(--shadow-popover); }
+.app-profile__menu { position: absolute; z-index: 80; inset: auto auto calc(100% + .55rem) 0; width: min(17rem, calc(100vw - 2rem)); padding: .4rem; border: 1px solid var(--color-border); border-radius: .5rem; background: var(--color-elevated); box-shadow: var(--shadow-popover); }
 .app-profile__identity { display: flex; align-items: center; gap: .65rem; padding: .65rem; margin-bottom: .3rem; border-bottom: 1px solid var(--color-border); }
 .app-profile__identity > span:last-child { min-width: 0; display: grid; gap: .2rem; }
-.app-profile__menu a, .app-profile__menu button { width: 100%; min-height: 2.45rem; display: flex; align-items: center; gap: .65rem; padding: .5rem .65rem; border: 0; border-radius: .55rem; background: transparent; color: var(--color-text-muted); font: inherit; font-size: .82rem; text-align: left; text-decoration: none; cursor: pointer; }
-.app-profile__menu a:hover, .app-profile__menu button:hover { background: rgb(148 163 184 / 9%); color: var(--color-text); }
+.app-profile__menu a, .app-profile__menu button { width: 100%; min-height: 2.45rem; display: flex; align-items: center; gap: .65rem; padding: .5rem .65rem; border: 0; border-radius: .5rem; background: transparent; color: var(--color-text-muted); font: inherit; font-size: .82rem; text-align: left; text-decoration: none; cursor: pointer; }
+.app-profile__menu a:hover, .app-profile__menu button:hover { background: rgb(232 228 221 / 6%); color: var(--color-text); }
 .app-profile__menu button:disabled { opacity: .6; cursor: wait; }
 .app-menu-icon-dot { width: 17px; height: 17px; border-radius: 50%; border: 1px solid currentColor; }
 .app-shell--collapsed .app-brand__name, .app-shell--collapsed .app-profile__text, .app-shell--collapsed .app-profile__chevron { display: none; }

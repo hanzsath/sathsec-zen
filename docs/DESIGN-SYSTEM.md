@@ -1,42 +1,42 @@
-# Design system
+# Zen Monochrome
 
 ## Direction
 
-SatHSec-Zen is a quiet personal workspace: **Plan. Focus. Live.** The default is dark, with clear text hierarchy, comfortable spacing, fine borders, restrained color and short transitions. Avoid the density and visual noise of an administration console. There is no application footer, fabricated wellness score or placeholder statistic.
+SatHSec-Zen is a quiet, private workspace with a near-black base, warm off-white typography, matte charcoal surfaces and thin neutral borders. The visual reference is restrained monochrome; the application keeps its existing ChatGPT-inspired sidebar, routes, content and behavior. No reference branding, artwork, or remote assets are used. There is no global horizontal header or footer in authenticated pages.
 
-## Tokens and contrast
+## Central tokens
 
-Tokens live in `frontend/src/styles/tokens.css` and are consumed by the global reset, component, layout and page stylesheets. The palette uses the M0 approved background `#0D1117`, sidebar `#11151C`, card `#161B22`, elevated surface `#1C2128`, border `#30363D`, primary lavender `#A78BFA`, text `#E6EDF3`, secondary text `#94A3B8` and muted text `#64748B`.
+`frontend/src/styles/tokens.css` is the single source for the theme. Principal values:
 
-Module accents are consistent: Tasks `#34D399`, Timetable `#FBBF24`, Water `#38BDF8`, Sleep `#818CF8`, Settings `#94A3B8`. Semantic success/warning/error/information colors use green/amber/red/blue. Statuses also include text or icon labels; color is never the only cue. Calculated ratios are 14.64:1 for primary text on cards, 6.75:1 for secondary text on cards, and 6.95:1 for lavender on the app background. The requested muted `#64748B` is only used for nonessential trim/borders; it is not used for readable small text on dark surfaces. Accent indicators are not used as small text on dark surfaces.
+| Purpose | Token | Value |
+|---|---|---|
+| Main background | `--color-bg` | `#0A0A0A` |
+| Sidebar | `--color-sidebar` | `#101010` |
+| Card | `--color-card` | `#141414` |
+| Elevated surface | `--color-elevated` | `#1C1C1C` |
+| Hover surface | `--color-hover` | `#242424` |
+| Border / strong border | `--color-border` / `--color-border-strong` | `#2B2B2B` / `#383838` |
+| Primary / secondary / muted text | `--color-text` / `--color-text-muted` / `--color-text-subtle` | `#E8E4DD` / `#A3A09A` / `#898780` |
+| Primary button | `--color-primary-bg` / `--color-primary-text` | `#E8E4DD` / `#101010` |
 
-Spacing follows a 4px base scale with common 8px increments. Cards use a 16px radius; controls use a softer radius. Typography uses the bundled Inter Variable font with system fallbacks. Page titles use a modest responsive size, body text has 1.5 line height, and content width is capped for wide displays.
+Semantic colors are reserved for state: success `#6FAF85`, danger `#D96868`, warning `#C7A15B`, and information `#7399B8`. Module accents are neutral. User-selected timetable colors, uploaded images and Markdown content remain content and are not globally filtered.
 
-## CSS and component organization
+The foreground palette has been checked against the main surfaces: primary text exceeds 13:1, secondary text exceeds 6:1, and muted text is at least 4.5:1 on elevated surfaces. Semantic text colors meet 4.5:1 on principal dark surfaces. Interactive focus uses a visible warm-white outline. Color is accompanied by status text or icons.
 
-- `styles/reset.css`, `tokens.css`, `global.css`, and `app.css` provide browser reset, design values, shared behavior, and error/loading foundations.
-- `components/ui/ui.tsx` contains reusable semantic controls and states; its styles live in `components/ui/ui.css`.
-- `layouts/AppShell.tsx` and `layouts/app-shell.css` own the authenticated header, sidebar, mobile drawer and content frame.
-- Each page/feature has a sibling CSS file (`module-pages.css`, `dashboard.css`, and the existing `styles/auth/login.css`).
+## Typography and components
 
-Use CSS custom properties for colors, spacing, type sizes, radii, transitions and layout dimensions. Keep component logic out of large inline style objects; reserve inline styles for values that are actual data, such as a progress percentage. Do not add a CSS framework or a second token set.
+The existing bundled Inter Variable font remains in use, with system fallbacks; no remote font or new dependency is used. Shared buttons, inputs, cards, badges, dialogs, popovers, tabs, loading/error states and focus indicators consume the central tokens. Cards and controls use compact 4–8px radii, thin borders and restrained shadows. Reduced-motion preferences remain respected.
 
-Shared components currently include Button, IconButton, Card, StatCard, PageHeader, SectionHeader, Badge, Input, Textarea, Select, Checkbox, Toggle, ProgressBar, CircularProgress, Modal, Dropdown/Popover, Tooltip, Tabs, EmptyState, LoadingSpinner, Skeleton, ErrorState, Alert, Toast and ConfirmDialog. Add variants only for a real screen need. Modal owns focus, Escape handling, focus return and background scroll locking. Tabs support arrow/Home/End movement. The mobile drawer handles Escape, focus return, focus containment and background scroll locking.
+Styles remain separated by responsibility: `styles/tokens.css`, `styles/global.css`, `components/ui/ui.css`, `layouts/app-shell.css`, authentication styles, and sibling CSS for Dashboard, Tasks, Timetable, Water, Training, Knowledge and Privacy & Security. Feature styles reference shared tokens instead of defining parallel palettes.
 
-## Shell and navigation
+## Shell and pages
 
-The protected application shell has a minimal wordmark/notification header, a collapsible 240px desktop sidebar (72px collapsed), and a flexible content area. Desktop links show icons and labels; collapsed links retain accessible names and tooltips. Sidebar collapse preference is the only shell value persisted in `localStorage`; no authentication or CSRF state is stored there.
+The header-free shell preserves the collapsible, independently scrollable sidebar, mobile drawer, six active module links and bottom profile menu. Active navigation is neutral charcoal with warm text. The Dashboard retains its existing real data and uses neutral cards and a monochrome water chart. Login, module pages, Markdown editor/preview, Settings, Privacy & Security and not-found states share the same surface and text tokens. Success, failed-login, warning and destructive states retain their semantic colors.
 
-On narrow screens the same sidebar becomes a drawer opened by the header menu button. Navigation closes the drawer; Escape and the backdrop close it as well. Focus moves into the drawer and returns to its trigger. There is no second mobile navigation bar and no footer. The notification popover says the center is forthcoming; it makes no unread-count claim and creates no notifications.
+## Accessibility and verification
 
-## Routes and future integration
+Controls retain labels, keyboard behavior and focus visibility. Disabled, loading, empty and error states remain distinct; semantic status is not communicated by color alone. Verify responsive layouts at phone, tablet and desktop widths and check actual text/control contrast when adding new colors. Automated unit tests and isolated builds verify source behavior; CSS inspection is not a substitute for live-browser visual acceptance. No database or production data is part of theme verification.
 
-`frontend/src/router.tsx` protects `/dashboard`, `/tasks`, `/timetable`, `/water`, `/sleep` and `/settings` above the shell. `/` redirects to `/dashboard`; `/login` remains outside the shell; unknown URLs receive a styled not-found page. Feature routes are lazy-loaded. Authentication context, CSRF memory state, session initialization and server-backed logout remain the M2 implementation.
+M16.2 source verification passed: backend 118, frontend 77 and operations 38 tests (233 total); TypeScript, ESLint, Prisma validation, isolated builds, shell/Node checks, systemd unit verification, and `git diff --check` passed. Full and production dependency audits reported zero vulnerabilities. M16.3 also passed the isolated auth/session PostgreSQL suite (17), plus existing Knowledge (11) and Dashboard (4) PostgreSQL suites. Theme token contrast was calculated at 4.74:1 or higher for checked text/semantic colors on the elevated surface. No schema or migration changed. No browser executable or installed browser automation package was available, so viewport-level and live visual acceptance remain pending; source inspection and jsdom do not establish visual acceptance.
 
-M3 pages are visual foundations only. They do not call feature APIs or imply that data is persisted. Dashboard values are explicit unavailable/empty messages; the timezone-aware current date uses `VITE_APP_TIMEZONE` with `Asia/Colombo` as the default. Later milestones can replace each empty state with its module query and mutation flow without changing the shell.
-
-## Accessibility and responsive behavior
-
-Use native landmarks, heading levels, buttons and form labels. Keep keyboard focus visible, maintain 44px touch targets where practical, provide status text alongside color, and respect `prefers-reduced-motion`. Dialogs trap and restore focus; menus/drawers close on Escape. Check contrast for actual foreground/background pairs before adding color combinations.
-
-The primary breakpoints are 760px (drawer and stacked page sections), 1100px (reduced dashboard/timetable columns) and 390px (single-column narrow-phone cards). Review 360px, 390px, 768px, 1024px, 1366px and 1920px manually. Browser layout inspection is not automated in the current environment; see `docs/operations/BROWSER-VERIFICATION.md`.
+Zen Monochrome was activated in production with the M16.4 frontend release on 2026-12-14. Origin index SHA-256: `ee7a6623417abd90dfddf9b88886cf024320b66dc8e921215fc7d8011bc8996a`; the 39-asset release manifest is `backups/frontend-releases/m16.4-20261214.sha256`. Public hashed JS and CSS bytes matched staging. Cloudflare changes the public HTML digest while the page references the candidate assets. Owner browser acceptance is pending.

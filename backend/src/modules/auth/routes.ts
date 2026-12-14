@@ -10,6 +10,7 @@ import { authenticate, optionalAuthenticate, validateCsrf, validateOrigin } from
 import { clearAuthCookies, setCsrfCookie, setSessionCookie } from './cookies.js';
 import { isLoginRestricted, lockLoginScopes, loginScopeKeys, passwordWork, recordFailedLogin } from './login-protection.js';
 import { ABSOLUTE_LIFETIME_MS, constantTimeStringEqual, CSRF_COOKIE, IDLE_TIMEOUT_MS, PASSWORD_OPTIONS, randomToken, SESSION_COOKIE, sha256, validatePassword, verifyPassword, passwordNeedsRehash } from './security.js';
+import { userAgentLabels } from './user-agent.js';
 
 export const authRouter = Router();
 
@@ -31,6 +32,9 @@ const changePasswordSchema = z.object({
   confirmPassword: z.string().min(1).max(1024),
 }).strict();
 const idSchema = z.string().uuid();
+const loginHistoryQuerySchema = z.object({
+  limit: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(50)).optional(),
+}).strict();
 
 const dummyHash = argon2.hash(randomBytes(32).toString('base64'), PASSWORD_OPTIONS);
 const originAndCsrf: RequestHandler[] = [validateOrigin, validateCsrf];
@@ -186,12 +190,58 @@ authRouter.post('/password/change', ...protectedUnsafe, validateBody(changePassw
 
 authRouter.get('/sessions', authenticate, async (request, response, next) => {
   try {
+    const now = new Date();
     const sessions = await prisma.session.findMany({
-      where: { accountId: request.auth!.accountId, revokedAt: null, expiresAt: { gt: new Date() }, absoluteExpiresAt: { gt: new Date() } },
+      where: { accountId: request.auth!.accountId, revokedAt: null, expiresAt: { gt: now }, absoluteExpiresAt: { gt: now } },
       orderBy: { createdAt: 'desc' },
       select: { id: true, createdAt: true, lastSeenAt: true, expiresAt: true, absoluteExpiresAt: true, userAgent: true },
+      take: 100,
     });
-    response.json({ sessions: sessions.map((session) => ({ ...session, current: session.id === request.auth!.session.id })) });
+    response.json({ sessions: sessions.map(({ userAgent, ...session }) => ({
+      ...session,
+      ...userAgentLabels(userAgent),
+      current: session.id === request.auth!.session.id,
+    })) });
+  } catch (error) { next(error); }
+});
+
+authRouter.get('/login-history', authenticate, async (request, response, next) => {
+  try {
+    const query = loginHistoryQuerySchema.safeParse(request.query);
+    if (!query.success) throw new HttpError(422, 'VALIDATION_ERROR', 'Login history limit is invalid.');
+    const events = await prisma.securityEvent.findMany({
+      where: {
+        accountId: request.auth!.accountId,
+        eventType: { in: ['LOGIN_SUCCEEDED', 'LOGIN_FAILED', 'LOGIN_TEMPORARILY_RESTRICTED'] },
+      },
+      orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+      take: query.data.limit ?? 20,
+      select: { id: true, eventType: true, occurredAt: true, metadata: true },
+    });
+    const sessionIds = events.flatMap((event) => {
+      if (event.eventType !== 'LOGIN_SUCCEEDED' || !event.metadata || typeof event.metadata !== 'object' || Array.isArray(event.metadata)) return [];
+      const sessionId = (event.metadata as { sessionId?: unknown }).sessionId;
+      return typeof sessionId === 'string' && z.string().uuid().safeParse(sessionId).success ? [sessionId] : [];
+    });
+    const sessions = sessionIds.length ? await prisma.session.findMany({
+      where: { accountId: request.auth!.accountId, id: { in: sessionIds } },
+      select: { id: true, userAgent: true },
+      take: 50,
+    }) : [];
+    const labelsBySession = new Map(sessions.map((session) => [session.id, userAgentLabels(session.userAgent)]));
+    response.json({ events: events.map((event) => {
+      const metadata = event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata)
+        ? event.metadata as { sessionId?: unknown }
+        : null;
+      const labels = typeof metadata?.sessionId === 'string' ? labelsBySession.get(metadata.sessionId) : undefined;
+      return {
+        id: event.id,
+        eventType: event.eventType,
+        occurredAt: event.occurredAt,
+        browser: labels?.browser ?? 'Unknown browser',
+        operatingSystem: labels?.operatingSystem ?? 'Unknown operating system',
+      };
+    }) });
   } catch (error) { next(error); }
 });
 
@@ -199,9 +249,10 @@ authRouter.delete('/sessions/:id', ...protectedUnsafe, async (request, response,
   try {
     const parsed = idSchema.safeParse(request.params.id);
     if (!parsed.success) throw new HttpError(422, 'VALIDATION_ERROR', 'Session id is invalid.');
-    const result = await prisma.session.updateMany({ where: { id: parsed.data, accountId: request.auth!.accountId, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (parsed.data === request.auth!.session.id) throw new HttpError(409, 'CURRENT_SESSION', 'Use Sign out to end the current session.');
+    const now = new Date();
+    const result = await prisma.session.updateMany({ where: { id: parsed.data, accountId: request.auth!.accountId, revokedAt: null, expiresAt: { gt: now }, absoluteExpiresAt: { gt: now } }, data: { revokedAt: now } });
     if (result.count) await prisma.securityEvent.create({ data: { accountId: request.auth!.accountId, eventType: 'SESSION_REVOKED', metadata: { sessionId: parsed.data } } });
-    if (parsed.data === request.auth!.session.id) clearAuthCookies(response);
     response.status(204).end();
   } catch (error) { next(error); }
 });
@@ -209,7 +260,7 @@ authRouter.delete('/sessions/:id', ...protectedUnsafe, async (request, response,
 authRouter.post('/sessions/revoke-others', ...protectedUnsafe, async (request, response, next) => {
   try {
     const now = new Date();
-    const result = await prisma.session.updateMany({ where: { accountId: request.auth!.accountId, id: { not: request.auth!.session.id }, revokedAt: null }, data: { revokedAt: now } });
+    const result = await prisma.session.updateMany({ where: { accountId: request.auth!.accountId, id: { not: request.auth!.session.id }, revokedAt: null, expiresAt: { gt: now }, absoluteExpiresAt: { gt: now } }, data: { revokedAt: now } });
     await prisma.securityEvent.create({ data: { accountId: request.auth!.accountId, eventType: 'SESSIONS_REVOKED_OTHERS', metadata: { count: result.count } } });
     response.json({ revoked: result.count });
   } catch (error) { next(error); }
