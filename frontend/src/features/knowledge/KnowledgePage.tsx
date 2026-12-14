@@ -66,6 +66,10 @@ export function KnowledgePage() {
     setSearchParams({}, { replace: true });
   }, [searchParams, setSearchParams]);
   useEffect(() => {
+    const articleId = searchParams.get('article');
+    if (articleId && /^[0-9a-f-]{36}$/i.test(articleId)) setSelectedId(articleId);
+  }, [searchParams]);
+  useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn);

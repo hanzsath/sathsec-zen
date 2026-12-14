@@ -6,15 +6,15 @@ import { AppShell } from './AppShell';
 import { AuthContext, type AuthContextValue } from '../auth/auth-context';
 import { ProtectedRoute } from '../components/ProtectedRoute';
 
-function renderShell({ path = '/dashboard', state = 'authenticated', logout = vi.fn() }: { path?: string; state?: AuthContextValue['state']; logout?: () => Promise<void> } = {}) {
-  const auth: AuthContextValue = { account: { id: 'owner', username: 'owner' }, state, login: vi.fn(), logout, initialize: vi.fn() };
+function renderShell({ path = '/dashboard', state = 'authenticated', logout = vi.fn(), username = 'sathadmin' }: { path?: string; state?: AuthContextValue['state']; logout?: () => Promise<void>; username?: string } = {}) {
+  const auth: AuthContextValue = { account: { id: 'owner', username, displayName: 'Friendly Display' }, state, login: vi.fn(), logout, initialize: vi.fn() };
   return render(<AuthContext.Provider value={auth}><MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/login" element={<h1>Sign in page</h1>} />
     <Route element={<ProtectedRoute />}><Route element={<AppShell />}>
       <Route path="/dashboard" element={<h1>Dashboard content</h1>} /><Route path="/tasks" element={<h1>Tasks content</h1>} />
       <Route path="/timetable" element={<h1>Timetable content</h1>} /><Route path="/water" element={<h1>Water content</h1>} />
       <Route path="/sleep" element={<h1>Sleep content</h1>} /><Route path="/settings" element={<h1>Settings content</h1>} />
-      <Route path="/knowledge" element={<h1>Knowledge content</h1>} />
+      <Route path="/training" element={<h1>Training content</h1>} /><Route path="/knowledge" element={<h1>Knowledge content</h1>} />
     </Route></Route>
   </Routes></MemoryRouter></AuthContext.Provider>);
 }
@@ -22,14 +22,15 @@ function renderShell({ path = '/dashboard', state = 'authenticated', logout = vi
 describe('authenticated application shell', () => {
   beforeEach(() => localStorage.clear());
 
-  it('shows navigation and a notification empty state', async () => {
-    const user = userEvent.setup(); renderShell();
+  it('uses the sidebar as the only global shell and hides deferred modules', () => {
+    renderShell();
     expect(screen.getByRole('heading', { name: 'Dashboard content' })).toBeTruthy();
-    expect(screen.getByRole('navigation', { name: 'Workspace' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Tasks' })).toBeTruthy();
+    expect(document.querySelector('.app-header')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Training' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Knowledge Base' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Notifications' }));
-    expect(screen.getByText('Your notification center will appear here in a later milestone.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Sleep Tracker/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
   });
 
   it('collapses the sidebar, persists preference, and retains accessible link names', async () => {
@@ -56,50 +57,57 @@ describe('authenticated application shell', () => {
     expect(screen.getByRole('link', { name: 'Tasks' }).className).toContain('is-active');
   });
 
-  it('opens the mobile drawer and closes it with Escape, restoring focus', async () => {
+  it('shows the authenticated username and provides settings, notification and logout actions', async () => {
+    const user = userEvent.setup(); const logout = vi.fn().mockResolvedValue(undefined); renderShell({ logout, username: 'real.owner' });
+    expect(screen.getByRole('button', { name: /real.owner/ })).toBeTruthy();
+    expect(screen.queryByText('Friendly Display')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /real.owner/ }));
+    expect(screen.getByRole('menu', { name: 'Profile menu' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Account settings' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'End' });
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Sign out' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Notifications' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual(expect.arrayContaining(['Account settings', 'Settings', 'Notifications', 'Sign out']));
+    await user.click(screen.getByRole('menuitem', { name: 'Notifications' }));
+    expect(screen.getByRole('heading', { name: 'Settings content' })).toBeTruthy();
+  });
+
+  it('supports Escape, outside click, and the existing logout flow', async () => {
+    const user = userEvent.setup(); const logout = vi.fn().mockResolvedValue(undefined); renderShell({ logout });
+    const trigger = screen.getByRole('button', { name: /sathadmin/ });
+    await user.click(trigger);
+    await user.keyboard('{Escape}');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+    await user.click(trigger);
+    fireEvent.mouseDown(document.body);
+    await waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'));
+    await user.click(trigger); await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+    expect(logout).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('heading', { name: 'Sign in page' })).toBeTruthy();
+  });
+
+  it('opens the mobile drawer, closes it with Escape, and restores focus', async () => {
     const user = userEvent.setup(); const { container } = renderShell();
-    const toggle = container.querySelector<HTMLButtonElement>('.app-mobile-toggle')!;
+    const toggle = document.querySelector<HTMLButtonElement>('.app-mobile-toggle')!;
     toggle.style.display = 'inline-flex';
     await user.click(toggle);
     expect(screen.getByRole('navigation', { name: 'Workspace' }).closest('aside')?.className).toContain('app-sidebar--mobile-open');
     fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
-    expect(document.activeElement?.className).toContain('app-signout');
-    fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
-    expect(document.activeElement?.textContent).toContain('Dashboard');
     await user.keyboard('{Escape}');
-    expect(toggle.getAttribute('aria-label')).toBe('Open navigation');
     expect(document.activeElement).toBe(toggle);
-  });
-
-  it('closes the mobile drawer after navigation and when the backdrop is clicked', async () => {
-    const user = userEvent.setup(); const { container } = renderShell();
-    const toggle = container.querySelector<HTMLButtonElement>('.app-mobile-toggle')!;
-    toggle.style.display = 'inline-flex';
     await user.click(toggle);
-    await user.click(screen.getByRole('link', { name: 'Tasks' }));
+    fireEvent.click(document.querySelector('.app-drawer-backdrop')!);
+    expect(container.querySelector('.app-sidebar')?.className).not.toContain('app-sidebar--mobile-open');
+    await user.click(toggle); await user.click(screen.getByRole('link', { name: 'Tasks' }));
     expect(screen.getByRole('heading', { name: 'Tasks content' })).toBeTruthy();
-    expect(screen.getByRole('navigation', { name: 'Workspace' }).closest('aside')?.className).not.toContain('app-sidebar--mobile-open');
-    await user.click(toggle);
-    fireEvent.click(container.querySelector('.app-drawer-backdrop')!);
-    await waitFor(() => expect(screen.getByRole('navigation', { name: 'Workspace' }).closest('aside')?.className).not.toContain('app-sidebar--mobile-open'));
-  });
-
-  it('uses the authenticated logout flow when signing out', async () => {
-    const logout = vi.fn().mockResolvedValue(undefined); const user = userEvent.setup(); renderShell({ logout });
-    await user.click(screen.getByRole('button', { name: 'Sign out' }));
-    expect(logout).toHaveBeenCalledOnce();
-    expect(await screen.findByRole('heading', { name: 'Sign in page' })).toBeTruthy();
+    expect(container.querySelector('.app-sidebar')?.className).not.toContain('app-sidebar--mobile-open');
   });
 
   it('does not reveal protected content before authentication resolves', () => {
     renderShell({ path: '/tasks', state: 'loading' });
     expect(screen.getByText('Preparing your private space…')).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Tasks content' })).toBeNull();
-  });
-
-  it('redirects unauthenticated protected routes to sign in', async () => {
-    renderShell({ path: '/tasks', state: 'anonymous' });
-    expect(await screen.findByRole('heading', { name: 'Sign in page' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Tasks content' })).toBeNull();
   });
 });

@@ -56,6 +56,14 @@ describe('API foundation', () => {
     expect(await response.json()).toMatchObject({ error: { code: 'UNAUTHENTICATED' } });
   });
 
+  it('protects dashboard summaries and marks the response private before any database read', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/dashboard/summary`);
+    expect(response.status).toBe(401);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('pragma')).toBe('no-cache');
+    expect(await response.json()).toMatchObject({ error: { code: 'UNAUTHENTICATED' } });
+  });
+
   it('issues a pre-login CSRF token in a host-only Strict cookie', async () => {
     const response = await fetch(`${baseUrl}/api/v1/auth/csrf`);
     expect(response.status).toBe(200);

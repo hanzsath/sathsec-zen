@@ -28,8 +28,8 @@ Milestones after A03 reflect the owner-approved product direction. Future number
 | M12 — Habit Tracker | **Deferred.** Recurrence, check-ins, outcomes and streaks per AD-005; depends on M7 occurrence semantics. | Retained for later; schema and database approval required, and schedule history must support streak recomputation. |
 | M13 — Cross-module recovery completion | **Deferred.** Missed activity queue and typed recovery relationships for applicable modules. Depends on M8–M12 source outcomes. | Retained for later; no general activity audit log; schema and database review before implementation. |
 | M14 — Knowledge Base | **Complete and released; owner-reported browser acceptance passed.** Private Markdown library with hierarchical categories, tags, search, internal links/backlinks, revisions, favorites, archive/restore, private images and bounded Obsidian import/export. | Eight migrations applied; operational backup, storage and rollback limits remain in `KNOWLEDGE-M14.md` and `DEPLOYMENT.md`. |
-| M15 — Dashboard and Analytics | **Next active milestone.** Read-only daily and weekly summaries from existing canonical records; modern responsive application shell and sidebar. | No schema changes expected; derive bounded views from existing module services. No advanced analytics or duplicate summary tables. |
-| M16 — Privacy and Session Management | Owner-facing session and security history, revocation, privacy-preserving labels and verified IP handling per AD-007. | Proxy boundary verification before client-IP claims; any proxy config separate approval. Session schema changes require approval. |
+| M15 — Dashboard and Analytics | **Complete and released; owner-reported authenticated browser acceptance passed.** Read-only daily and weekly summaries from existing canonical records; modern responsive application shell and sidebar. | Schema-free release. Owner-reported acceptance; no individual browser scenarios are inferred. See `DASHBOARD-M15.md` and `DEPLOYMENT.md`. |
+| M16 — Privacy and Session Management | **Next active milestone.** Owner-facing session and security history, revocation, privacy-preserving labels and verified IP handling per AD-007. | Reuse existing session and security-event structures; proxy boundary verification before client-IP claims. Any schema change or proxy config change requires separate approval. |
 | M17 — Reminders and Notifications | Private in-app reminders for supported canonical schedules; define deduplication and quiet hours. | Do not add a queue/scheduler until concrete volume/reliability need. Separate privacy and deployment approval. |
 | M18 — Final production hardening | Accessibility, security, performance, backup/restore and recovery evidence, release review. | Restore, reboot, service lifecycle, migration, and deployment actions each require explicit separate approval. |
 
@@ -44,7 +44,7 @@ Milestones after A03 reflect the owner-approved product direction. Future number
 
 ## Current stopping point
 
-M14 is released and the owner reports authenticated browser acceptance passed. M10–M13 remain deferred without deleting their planned scope. M15 Dashboard & Analytics is the active source milestone; M16–M18 retain their existing scope. Meal Tracker remains excluded.
+M14 and M15 are released and the owner reports authenticated browser acceptance passed for both. M10–M13 remain deferred without deleting their planned scope. M16 Privacy & Sessions is the active source milestone; M17–M18 retain their existing scope. Meal Tracker remains excluded.
 
 ## Milestone reporting
 

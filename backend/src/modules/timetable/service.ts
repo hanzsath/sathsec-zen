@@ -400,9 +400,25 @@ function occurrenceResponse(row: any, routine: any, version: any) {
 export async function getDailyExecution(accountId: string, selectedDate = currentSriLankaDate()) {
   const db = prisma as any;
   const date = dbDate(selectedDate);
+  const definitionQuery = {
+    where: { accountId }, orderBy: [{ title: 'asc' }, { id: 'asc' }], take: 500,
+    include: { versions: {
+      where: { OR: [
+        { effectiveStart: { lte: date }, OR: [{ effectiveEnd: null }, { effectiveEnd: { gte: date } }] },
+        { exceptions: { some: { replacementDate: date } } },
+      ] },
+      include: { exceptions: { where: { OR: [{ occurrenceDate: date }, { replacementDate: date }] }, take: 20 } },
+      orderBy: { effectiveStart: 'desc' }, take: 20,
+    } },
+  } satisfies Prisma.RoutineFindManyArgs;
+  const savedQuery = {
+    where: { scheduledDate: date, routineVersion: { routine: { accountId } } },
+    include: { routineVersion: { include: { routine: true } } },
+    orderBy: [{ startTime: 'asc' }, { id: 'asc' }], take: 500,
+  } satisfies Prisma.RoutineOccurrenceFindManyArgs;
   const [definitions, saved] = await Promise.all([
-    db.routine.findMany({ where: { accountId }, include: { versions: { include: { exceptions: true }, orderBy: { effectiveStart: 'desc' } } } }),
-    db.routineOccurrence.findMany({ where: { scheduledDate: date, routineVersion: { routine: { accountId } } }, include: { routineVersion: { include: { routine: true } } }, orderBy: [{ startTime: 'asc' }, { id: 'asc' }] }),
+    db.routine.findMany(definitionQuery),
+    db.routineOccurrence.findMany(savedQuery),
   ]);
   const savedKeys = new Set<string>();
   const output: any[] = [];
@@ -437,7 +453,8 @@ export async function getDailyExecution(accountId: string, selectedDate = curren
   }
   output.sort((a, b) => a.startTime.localeCompare(b.startTime) || a.routineId.localeCompare(b.routineId));
   const now = new Date();
-  return { date: selectedDate, timezone: APPLICATION_TIME_ZONE, activities: output.map((item) => ({
+  const limited = output.length > 500 || definitions.length >= 500 || saved.length >= 500 || definitions.some((routine: any) => routine.versions.length >= 20 || routine.versions.some((version: any) => version.exceptions.length >= 20));
+  return { date: selectedDate, timezone: APPLICATION_TIME_ZONE, limited, activities: output.slice(0, 500).map((item) => ({
     ...item, elapsedUnrecorded: !item.recorded && (selectedDate < currentSriLankaDate(now) || (selectedDate === currentSriLankaDate(now) && dateTimeInZone(selectedDate, item.endTime, APPLICATION_TIME_ZONE) < now)),
   })) };
 }

@@ -14,6 +14,7 @@ import { timetableRouter } from './modules/timetable/routes.js';
 import { waterRouter } from './modules/water/routes.js';
 import { trainingRouter } from './modules/training/routes.js';
 import { knowledgeRouter } from './modules/knowledge/routes.js';
+import { dashboardRouter } from './modules/dashboard/routes.js';
 
 export const app = express();
 
@@ -65,6 +66,7 @@ export function resetLoginRequestLimitForIntegrationTest(peerAddress: string): v
 app.use('/api/v1/auth', authRouter);
 // All future personal-data API routes are protected unless deliberately mounted earlier.
 app.use('/api/v1', authenticate);
+app.use('/api/v1/dashboard', dashboardRouter);
 app.use('/api/v1/tasks', tasksRouter);
 app.use('/api/v1/categories', categoriesRouter);
 app.use('/api/v1/timetable', timetableRouter);

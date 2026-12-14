@@ -14,5 +14,5 @@ const sections = [
 ];
 
 export function SettingsPage() {
-  return <div className="module-page module-page--settings"><PageHeader title="Settings" description="Shape your space to work the way you do." /><div className="settings-grid">{sections.map(({ title, description, icon: Icon }) => <Card className="settings-section" key={title}><div className="settings-section__icon"><Icon size={18} aria-hidden="true" /></div><div><h2>{title}</h2><p>{description}</p><span className="settings-section__status">Available in a later milestone</span></div></Card>)}</div></div>;
+  return <div className="module-page module-page--settings"><PageHeader title="Settings" description="Shape your space to work the way you do." /><div className="settings-grid">{sections.map(({ title, description, icon: Icon }) => <Card id={title.toLowerCase()} className="settings-section" key={title}><div className="settings-section__icon"><Icon size={18} aria-hidden="true" /></div><div><h2>{title}</h2><p>{description}</p><span className="settings-section__status">Available in a later milestone</span></div></Card>)}</div></div>;
 }

@@ -43,9 +43,9 @@ old_image="$(podman inspect --format '{{.Image}}' "$ZEN_API")"
 old_profile="$(zen_api_runtime_profile)"
 new_image="$(podman image inspect --format '{{.Id}}' "$image")"
 api_port_before="$(podman inspect --format '{{json .HostConfig.PortBindings}}' "$ZEN_API")"
-api_mounts_before="$(podman inspect --format '{{range .Mounts}}{{.Destination}} {{end}}' "$ZEN_API")"
-expected_mounts='/run/secrets/app_password '
-expected_knowledge_mounts="/run/secrets/app_password $ZEN_KNOWLEDGE_STORAGE_DIR /run/sathsec-zen/maintenance "
+api_mounts_before="$(podman inspect --format '{{range .Mounts}}{{println .Destination}}{{end}}' "$ZEN_API" | sed '/^$/d' | sort | paste -sd' ' -)"
+expected_mounts='/run/secrets/app_password'
+expected_knowledge_mounts="$(printf '%s\n' /run/secrets/app_password "$ZEN_KNOWLEDGE_STORAGE_DIR" /run/sathsec-zen/maintenance | sort | paste -sd' ' -)"
 [[ "$api_mounts_before" == "$expected_mounts" || "$api_mounts_before" == "$expected_knowledge_mounts" ]] || { echo 'API mount set differs from the approved runtime-only configuration.' >&2; exit 1; }
 [[ "$api_port_before" == '{"4000/tcp":[{"HostIp":"127.0.0.1","HostPort":"4310"}]}' ]] || { echo 'API loopback port binding differs from the approved configuration.' >&2; exit 1; }
 

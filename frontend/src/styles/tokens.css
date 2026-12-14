@@ -37,7 +37,6 @@
   --shadow-popover: 0 16px 38px rgb(0 0 0 / 30%);
   --motion-fast: 140ms ease;
   --sidebar-expanded: 15rem;
-  --sidebar-collapsed: 4.5rem;
-  --header-height: 4.25rem;
+  --sidebar-collapsed: 3.75rem;
   --content-max: 90rem;
 }

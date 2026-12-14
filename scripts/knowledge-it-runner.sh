@@ -19,3 +19,4 @@ chmod 700 "$KNOWLEDGE_STORAGE_DIR"
 unset runtime_password bootstrap_password migrator_password
 node /workspace/scripts/knowledge-it-db-preflight.mjs runtime
 npm run test:integration:knowledge -w backend -- --reporter=dot
+npm run test:integration:dashboard -w backend -- --reporter=dot
