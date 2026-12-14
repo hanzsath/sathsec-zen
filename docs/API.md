@@ -95,6 +95,21 @@ All `/water` routes are owner-session protected and private responses use `Cache
 
 M6 adds nullable `WaterEntry.localDate` for stable daily attribution and `WaterGoalHistory.revision` for goal concurrency. The additive migration is prepared but has not been executed. Null local dates remain in the unresolved section; no default goal is inferred from `AppSettings.defaultWaterGoalMl`. See `WATER.md` for behavior and verification gates.
 
+## Sleep Tracker (M10)
+
+All `/sleep` routes inherit session authentication, private `no-store` headers, and exact-Origin/CSRF checks for mutations. Instants are stored in UTC and local wake dates use fixed `Asia/Colombo`.
+
+| Method and path | Contract |
+|---|---|
+| `GET /sleep?date=YYYY-MM-DD` | Returns up to 100 owner entries attributed by Colombo wake date, daily main/nap/total minutes, `hasRecords` and the effective goal. Goal progress is null when no entries exist. |
+| `GET /sleep/overview` | Returns seven-day history and entries, recorded-day average, latest main sleep, quality, today total and goal. Reads do not create goals. |
+| `POST /sleep` | `{type,bedtime,wakeTime,awakeMinutes,quality?,notes?}`. Type is `MAIN` or `NAP`; null awake time remains estimated. Overlapping and future intervals are rejected. |
+| `PATCH /sleep/:id` | Requires `expectedUpdatedAt` and at least one editable field. Owner-scoped stale edits return `409 SLEEP_ENTRY_CHANGED`; interval overlap returns `409 SLEEP_OVERLAP`. |
+| `DELETE /sleep/:id` | Requires `{expectedUpdatedAt,confirm:true}`; stale entries return a safe conflict. |
+| `POST /sleep/goals/today` | `{goalMinutes}` creates or changes the Colombo-effective goal for today; the existing settings default is used until a history row is saved. |
+
+Sleep duration is elapsed time less recorded awake minutes. Null means unknown; zero means recorded no awake time. Main sleep and naps are both attributed to their local wake-up date. Overlap prevention uses a per-account transaction row lock and is an application-level guarantee. The additive ninth migration is prepared, not executed; see `SLEEP-M10.md`.
+
 ## Planned feature routes
 
 The following product routes are not implemented in M2; when added, they inherit authentication from the `/api/v1` catch-all guard:

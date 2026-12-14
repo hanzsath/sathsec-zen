@@ -22,13 +22,13 @@ function renderShell({ path = '/dashboard', state = 'authenticated', logout = vi
 describe('authenticated application shell', () => {
   beforeEach(() => localStorage.clear());
 
-  it('uses the sidebar as the only global shell and hides deferred modules', () => {
+  it('uses the sidebar as the only global shell and exposes the reactivated Sleep module', () => {
     renderShell();
     expect(screen.getByRole('heading', { name: 'Dashboard content' })).toBeTruthy();
     expect(document.querySelector('.app-header')).toBeNull();
     expect(screen.getByRole('link', { name: 'Training' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Knowledge Base' })).toBeTruthy();
-    expect(screen.queryByRole('link', { name: /Sleep Tracker/ })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Sleep Tracker' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
   });

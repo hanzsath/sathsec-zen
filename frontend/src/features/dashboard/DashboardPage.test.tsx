@@ -18,6 +18,7 @@ const emptySummary = {
   timetable: [], water: { today: { totalMl: 0, goalMl: null }, history: Array.from({ length: 7 }, (_, index) => ({ date: `2026-12-${String(8 + index).padStart(2, '0')}`, totalMl: 0, goalMl: null })), unresolvedLegacyEntries: 0, progressPercent: null },
   training: { week: { from: '2026-12-14', to: '2026-12-20' }, total: 0, completed: 0, partial: 0, calisthenics: 0, yoga: 0, latest: null },
   knowledge: { activeArticles: 0, favorites: 0, recent: [] },
+  sleep: { lastMain: null, todayHasRecords: false, todayTotalMinutes: 0, goalMinutes: 480, progressPercent: null },
 };
 
 describe('DashboardPage', () => {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { prisma, summarizeTasks, getDailyExecution } = vi.hoisted(() => ({
+const { prisma, summarizeTasks, getDailyExecution, getSleepOverview } = vi.hoisted(() => ({
   prisma: {
     task: { findMany: vi.fn(), count: vi.fn() },
     waterEntry: { groupBy: vi.fn(), count: vi.fn() },
@@ -8,12 +8,13 @@ const { prisma, summarizeTasks, getDailyExecution } = vi.hoisted(() => ({
     trainingSession: { groupBy: vi.fn(), findFirst: vi.fn() },
     knowledgeArticle: { count: vi.fn(), findMany: vi.fn() },
   },
-  summarizeTasks: vi.fn(), getDailyExecution: vi.fn(),
+  summarizeTasks: vi.fn(), getDailyExecution: vi.fn(), getSleepOverview: vi.fn(),
 }));
 
 vi.mock('../../db/prisma.js', () => ({ prisma }));
 vi.mock('../tasks/service.js', () => ({ summarizeTasks }));
 vi.mock('../timetable/service.js', () => ({ getDailyExecution }));
+vi.mock('../sleep/service.js', () => ({ getSleepOverview }));
 
 import { activityState, dashboardWeekRange, getDashboardSummary } from './service.js';
 
@@ -24,6 +25,7 @@ describe('dashboard summary', () => {
     prisma.task.count.mockResolvedValue(0);
     summarizeTasks.mockResolvedValue({ overdue: 0 });
     getDailyExecution.mockResolvedValue({ activities: [] });
+    getSleepOverview.mockResolvedValue({ lastMain: null, today: { hasRecords: false, totalMinutes: 0, goal: { minutes: 480 }, progressPercent: null } });
     prisma.waterEntry.groupBy.mockResolvedValue([]);
     prisma.waterEntry.count.mockResolvedValue(0);
     prisma.waterGoalHistory.findFirst.mockResolvedValue(null);
@@ -61,6 +63,7 @@ describe('dashboard summary', () => {
     expect(summary.water.today.totalMl).toBe(750);
     expect(summary.water.progressPercent).toBe(37.5);
     expect(summary.knowledge).toEqual({ activeArticles: 3, favorites: 1, recent: [] });
+    expect(summary.sleep).toEqual({ lastMain: null, todayHasRecords: false, todayTotalMinutes: 0, goalMinutes: 480, progressPercent: null });
     expect(prisma.task.findMany).toHaveBeenCalledTimes(2);
     expect(prisma.task.findMany.mock.calls.every(([query]) => query.where.accountId === 'owner-id' && query.take <= 8)).toBe(true);
     expect(getDailyExecution).toHaveBeenCalledWith('owner-id', '2026-12-13');

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { BookOpen, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound, Droplets, Dumbbell, LayoutDashboard, ListChecks, LogOut, Menu, Settings, Shield, X } from 'lucide-react';
+import { BookOpen, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleUserRound, Droplets, Dumbbell, LayoutDashboard, ListChecks, LogOut, Menu, MoonStar, Settings, Shield, X } from 'lucide-react';
 import { useAuth } from '../auth/auth-context';
 import { IconButton } from '../components/ui/ui';
 import './app-shell.css';
@@ -10,6 +10,7 @@ const workspaceLinks = [
   { to: '/tasks', label: 'Tasks', icon: ListChecks },
   { to: '/timetable', label: 'Timetable', icon: CalendarDays },
   { to: '/water', label: 'Water Tracker', icon: Droplets },
+  { to: '/sleep', label: 'Sleep Tracker', icon: MoonStar },
   { to: '/training', label: 'Training', icon: Dumbbell },
   { to: '/knowledge', label: 'Knowledge Base', icon: BookOpen },
 ];

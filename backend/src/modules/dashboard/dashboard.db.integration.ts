@@ -11,6 +11,7 @@ import { getDailyExecution } from '../timetable/service.js';
 import { getWaterDay } from '../water/service.js';
 import { listHistory } from '../training/service.js';
 import { listArticles } from '../knowledge/service.js';
+import { getSleepOverview } from '../sleep/service.js';
 
 const host = 'sathsec-zen-knowledge-it-db';
 const databaseName = 'sathsec_zen_knowledge_it';
@@ -57,7 +58,7 @@ beforeAll(async () => {
   if (!owner) throw new Error('Expected synthetic Knowledge test owner is unavailable.');
   accountId = owner.id;
   today = currentSriLankaDate();
-  ids = Object.fromEntries(['pendingTask', 'completedTask', 'overdueTask', 'archivedTask', 'taskOutcome', 'taskOutcomeCorrection', 'routinePending', 'routineRecorded', 'occurrence', 'trainingOriginal', 'trainingCorrection', 'trainingLatest', 'waterToday', 'waterLegacy', 'goalOld', 'goalNew', 'article', 'archivedArticle'].map((key) => [key, randomUUID()]));
+  ids = Object.fromEntries(['pendingTask', 'completedTask', 'overdueTask', 'archivedTask', 'taskOutcome', 'taskOutcomeCorrection', 'routinePending', 'routineRecorded', 'occurrence', 'trainingOriginal', 'trainingCorrection', 'trainingLatest', 'waterToday', 'waterLegacy', 'goalOld', 'goalNew', 'article', 'archivedArticle', 'sleepEntry'].map((key) => [key, randomUUID()]));
   const now = new Date();
   const yesterday = addCalendarDays(today, -1);
   const sixDaysAgo = addCalendarDays(today, -6);
@@ -72,6 +73,8 @@ beforeAll(async () => {
     articles: await prisma.knowledgeArticle.count({ where: { accountId } }),
     revisions: await prisma.knowledgeArticleRevision.count({ where: { accountId } }),
     attachments: await prisma.knowledgeAttachment.count({ where: { accountId } }),
+    sleepEntries: await prisma.sleepEntry.count({ where: { accountId } }),
+    sleepGoals: await prisma.sleepGoalHistory.count({ where: { accountId } }),
   };
 
   await prisma.task.createMany({ data: [
@@ -88,6 +91,7 @@ beforeAll(async () => {
   ] });
   await prisma.waterEntry.create({ data: { id: ids.waterToday, accountId, amountMl: 650, occurredAt: now, localDate: calendarDateValue(today) } });
   await prisma.waterEntry.create({ data: { id: ids.waterLegacy, accountId, amountMl: 100, occurredAt: now, localDate: null } });
+  await prisma.sleepEntry.create({ data: { id: ids.sleepEntry, accountId, type: 'MAIN', bedtime: new Date(now.getTime() - 7 * 60 * 60_000), wakeTime: new Date(now.getTime() - 60 * 60_000), awakeMinutes: 30, updatedAt: now } });
 
   const weekday = isoWeekdayForDate(today) === 7 ? 0 : isoWeekdayForDate(today);
   const routineA = await prisma.routine.create({ data: { accountId, title: 'Dashboard synthetic earlier', versions: { create: { version: 1, effectiveStart: calendarDateValue(today), weekdays: [weekday], startTime: toDatabaseTime('08:00'), endTime: toDatabaseTime('08:30') } } }, include: { versions: true } });
@@ -155,6 +159,7 @@ describe('M15 Dashboard isolated PostgreSQL API', () => {
     expect(summary.training.calisthenics).toBe(1);
     expect(summary.training.yoga).toBe(1);
     expect(summary.training.latest.id).toBe(ids.trainingLatest);
+    expect(summary.sleep).toMatchObject({ lastMain: { type: 'MAIN', durationMinutes: 330, estimated: false }, todayHasRecords: true, todayTotalMinutes: 330, goalMinutes: 480 });
     expect(summary.training.week.from).toBe(addCalendarDays(today, 1 - isoWeekdayForDate(today)));
     expect(summary.training.week.to).toBe(addCalendarDays(summary.training.week.from, 6));
     expect(summary.knowledge.activeArticles).toBeGreaterThanOrEqual(beforeCounts.articles + 1);
@@ -163,10 +168,11 @@ describe('M15 Dashboard isolated PostgreSQL API', () => {
     expect(summary.knowledge.recent.some((article: any) => article.id === ids.archivedArticle)).toBe(false);
     expect(JSON.stringify(summary)).not.toContain('private-body-must-not-be-returned');
 
-    const [taskModule, agendaModule, waterModule, trainingModule, knowledgeModule] = await Promise.all([
+    const [taskModule, agendaModule, waterModule, trainingModule, knowledgeModule, sleepModule] = await Promise.all([
       summarizeTasks(accountId), getDailyExecution(accountId, today), getWaterDay(accountId, today),
       listHistory(accountId, { from: summary.training.week.from, to: summary.training.week.to, limit: 100 }),
       listArticles(accountId, { archived: 'false', limit: 100 }),
+      getSleepOverview(accountId),
     ]);
     expect(summary.tasks.counts.overdue).toBe(taskModule.overdue);
     expect(summary.timetable.map((activity: any) => activity.id)).toEqual(agendaModule.activities.map((activity) => activity.id));
@@ -175,6 +181,7 @@ describe('M15 Dashboard isolated PostgreSQL API', () => {
     const effectiveTraining = trainingModule.items.filter((session: any) => session.correctedBy === null && session.status !== 'PLANNED');
     expect(summary.training.total).toBe(effectiveTraining.length);
     expect(summary.knowledge.activeArticles).toBe(knowledgeModule.articles.length);
+    expect(summary.sleep.todayTotalMinutes).toBe(sleepModule.today.totalMinutes);
     expect(knowledgeModule.articles.some((article) => article.id === ids.article)).toBe(true);
   });
 
@@ -187,6 +194,7 @@ describe('M15 Dashboard isolated PostgreSQL API', () => {
     expect(empty.water.progressPercent).toBeNull();
     expect(empty.training.total).toBe(0);
     expect(empty.training.latest).toBeNull();
+    expect(empty.sleep).toMatchObject({ lastMain: null, todayHasRecords: false, todayTotalMinutes: 0, progressPercent: null });
     expect(empty.knowledge.activeArticles).toBe(0);
     expect(empty.knowledge.favorites).toBe(0);
     expect(empty.knowledge.recent).toEqual([]);
@@ -203,6 +211,8 @@ describe('M15 Dashboard isolated PostgreSQL API', () => {
       articles: await prisma.knowledgeArticle.count({ where: { accountId } }),
       revisions: await prisma.knowledgeArticleRevision.count({ where: { accountId } }),
       attachments: await prisma.knowledgeAttachment.count({ where: { accountId } }),
+      sleepEntries: await prisma.sleepEntry.count({ where: { accountId } }),
+      sleepGoals: await prisma.sleepGoalHistory.count({ where: { accountId } }),
     };
     expect(before.tasks).toBe(beforeCounts.tasks + 4);
     expect(before.taskOutcomes).toBe(beforeCounts.taskOutcomes + 2);
@@ -211,6 +221,7 @@ describe('M15 Dashboard isolated PostgreSQL API', () => {
     expect(before.goals).toBe(beforeCounts.goals + 2);
     expect(before.sessions).toBe(beforeCounts.sessions + 3);
     expect(before.articles).toBe(beforeCounts.articles + 2);
+    expect(before.sleepEntries).toBe(beforeCounts.sleepEntries + 1);
     const response = await request('/dashboard/summary');
     expect(response.status).toBe(200);
     const after = {
@@ -223,6 +234,8 @@ describe('M15 Dashboard isolated PostgreSQL API', () => {
       articles: await prisma.knowledgeArticle.count({ where: { accountId } }),
       revisions: await prisma.knowledgeArticleRevision.count({ where: { accountId } }),
       attachments: await prisma.knowledgeAttachment.count({ where: { accountId } }),
+      sleepEntries: await prisma.sleepEntry.count({ where: { accountId } }),
+      sleepGoals: await prisma.sleepGoalHistory.count({ where: { accountId } }),
     };
     expect(after).toEqual(before);
   });

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(`${process.cwd()}/package.json`);
 const { Pool } = require('pg');
 const approved = process.env.ZEN_KNOWLEDGE_M9_COMPAT_APPROVED === 'yes' && process.env.NODE_ENV === 'test';
-const base = 'http://sathsec-zen-knowledge-it-m9-api:4000/api/v1';
+const base = 'http://sathsec-zen-knowledge-it-m16-api:4000/api/v1';
 const origin = 'https://zen.sath-holdings.com';
 const token = 'synthetic-knowledge-m9-compat-session-token';
 const csrf = 'synthetic-knowledge-m9-compat-csrf-token';
@@ -38,27 +38,40 @@ try {
   const identity = await pool.query(`SELECT current_database() AS database, shobj_description(oid,'pg_database') AS marker FROM pg_database WHERE datname=current_database()`);
   if (identity.rows[0]?.database !== expectedDatabase || identity.rows[0]?.marker !== expectedMarker) throw new Error('M9 probe database marker does not match the disposable target.');
   const before = await pool.query(`SELECT (SELECT count(*)::int FROM knowledge_articles) AS articles, (SELECT count(*)::int FROM knowledge_article_revisions) AS revisions, (SELECT count(*)::int FROM knowledge_attachments) AS attachments`);
+  const sleepBefore = await pool.query(`SELECT id,account_id,type::text,bedtime,wake_time,awake_minutes,quality::text,notes FROM sleep_entries WHERE id='c01d0000-0000-4000-8000-000000000046'`);
+  if (sleepBefore.rowCount !== 1 || sleepBefore.rows[0].type !== 'NAP' || sleepBefore.rows[0].awake_minutes !== 0) throw new Error('Expected isolated synthetic Sleep preservation fixture is missing.');
+  const sleepGoalBefore = await pool.query(`SELECT id,account_id,effective_date,goal_minutes FROM sleep_goal_history WHERE id='c01d0000-0000-4000-8000-000000000047'`);
+  if (sleepGoalBefore.rowCount !== 1 || sleepGoalBefore.rows[0].goal_minutes !== 480) throw new Error('Expected isolated synthetic Sleep goal preservation fixture is missing.');
   await retryHealth('live');
   await retryHealth('ready');
   const unauth = await request('/tasks', { auth: false });
-  if (unauth.status !== 401) throw new Error(`M9 protected Task route returned ${unauth.status} without authentication.`);
+  if (unauth.status !== 401) throw new Error(`M16 protected Task route returned ${unauth.status} without authentication.`);
   const checks = [
     ['/tasks', 'Task list'],
     ['/tasks/summary', 'Task summary'],
     ['/timetable/execution?date=2026-12-14', 'Timetable daily view'],
     ['/water?date=2026-12-14', 'Water daily summary'],
     ['/training/exercises?type=CALISTHENICS', 'Training exercise list'],
+    ['/dashboard/summary', 'Dashboard summary'],
+    ['/auth/sessions', 'Privacy session list'],
+    ['/auth/login-history', 'Privacy login history'],
+    ['/knowledge/articles?limit=5', 'Knowledge article list'],
   ];
   for (const [path, label] of checks) {
     const response = await request(path, { headers: { Origin: origin } });
-    if (response.status !== 200) throw new Error(`M9 ${label} route returned ${response.status}.`);
-    if (!response.headers.get('cache-control')?.includes('no-store')) throw new Error(`M9 ${label} route omitted private no-store headers.`);
+    if (response.status !== 200) throw new Error(`M16 ${label} route returned ${response.status}.`);
+    if (!response.headers.get('cache-control')?.includes('no-store')) throw new Error(`M16 ${label} route omitted private no-store headers.`);
   }
+  if ((await request('/sleep/overview')).status !== 404) throw new Error('M16 unexpectedly exposes M10 Sleep functionality.');
   const rejectedOrigin = await request('/tasks', { method: 'POST', headers: { Origin: 'https://untrusted.invalid', 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' } });
   if (rejectedOrigin.status !== 403) throw new Error(`M9 unsafe request with an untrusted Origin returned ${rejectedOrigin.status}.`);
   const after = await pool.query(`SELECT (SELECT count(*)::int FROM knowledge_articles) AS articles, (SELECT count(*)::int FROM knowledge_article_revisions) AS revisions, (SELECT count(*)::int FROM knowledge_attachments) AS attachments`);
   if (JSON.stringify(before.rows[0]) !== JSON.stringify(after.rows[0])) throw new Error('M9 read-only compatibility probes changed Knowledge articles, revisions or attachments.');
-  console.log('PASS: immutable M9 API liveness/readiness, synthetic cookie authentication, representative Task/Timetable/Water/Training reads, no-store, Origin rejection, and Knowledge row preservation.');
+  const sleepAfter = await pool.query(`SELECT id,account_id,type::text,bedtime,wake_time,awake_minutes,quality::text,notes FROM sleep_entries WHERE id='c01d0000-0000-4000-8000-000000000046'`);
+  if (JSON.stringify(sleepBefore.rows[0]) !== JSON.stringify(sleepAfter.rows[0])) throw new Error('M16 representative operations changed the synthetic Sleep record.');
+  const sleepGoalAfter = await pool.query(`SELECT id,account_id,effective_date,goal_minutes FROM sleep_goal_history WHERE id='c01d0000-0000-4000-8000-000000000047'`);
+  if (JSON.stringify(sleepGoalBefore.rows[0]) !== JSON.stringify(sleepGoalAfter.rows[0])) throw new Error('M16 representative operations changed the synthetic Sleep goal.');
+  console.log('PASS: immutable M16 API liveness/readiness, synthetic authentication, Tasks/Timetable/Water/Training/Knowledge/Dashboard/Privacy reads, no-store, Origin rejection, Sleep feature absence, and Knowledge/Sleep record preservation.');
 } finally {
   await pool.end();
 }

@@ -2,6 +2,7 @@ import { prisma } from '../../db/prisma.js';
 import { addCalendarDays, calendarDateValue, currentSriLankaDate, mondayOfCalendarWeek, dateTimeInZone, APPLICATION_TIME_ZONE } from '../../shared/tracking-time.js';
 import { summarizeTasks } from '../tasks/service.js';
 import { getDailyExecution } from '../timetable/service.js';
+import { getSleepOverview } from '../sleep/service.js';
 
 function dateValue(date: string) { return calendarDateValue(date); }
 
@@ -51,6 +52,7 @@ export async function getDashboardSummary(accountId: string, now = new Date()) {
     prisma.knowledgeArticle.count({ where: { accountId, archivedAt: null, isFavorite: true } }),
     prisma.knowledgeArticle.findMany({ where: { accountId, archivedAt: null }, select: { id: true, title: true, updatedAt: true, category: { select: { id: true, name: true } } }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], take: 5 }),
   ]);
+  const sleep = await getSleepOverview(accountId, now);
 
   const totals = new Map(waterGroups.flatMap((group) => group.localDate ? [[group.localDate.toISOString().slice(0, 10), group._sum.amountMl ?? 0] as const] : []));
   const water = sevenDays.map((date, index) => ({
@@ -86,6 +88,7 @@ export async function getDashboardSummary(accountId: string, now = new Date()) {
     timetableLimited: agenda.limited ?? false,
     water: { today: todayWater, history: water, unresolvedLegacyEntries: unresolvedWater, progressPercent: todayWater.goalMl ? todayWater.totalMl / todayWater.goalMl * 100 : null },
     training,
+    sleep: { lastMain: sleep.lastMain ? { type: sleep.lastMain.type, durationMinutes: sleep.lastMain.durationMinutes, estimated: sleep.lastMain.estimated, wakeTime: sleep.lastMain.wakeTime } : null, todayHasRecords: sleep.today.hasRecords, todayTotalMinutes: sleep.today.totalMinutes, goalMinutes: sleep.today.goal.minutes, progressPercent: sleep.today.progressPercent },
     knowledge: { activeArticles: articleCount, favorites: favoriteCount, recent: recentArticles.map((article) => ({ ...article, updatedAt: article.updatedAt.toISOString() })) },
   };
 }

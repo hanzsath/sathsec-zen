@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Bell, BookOpen, CalendarDays, CheckSquare, Droplets, Dumbbell, RefreshCw, CircleAlert } from 'lucide-react';
+import { Bell, BookOpen, CalendarDays, CheckSquare, Droplets, Dumbbell, MoonStar, RefreshCw, CircleAlert } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { apiRequest } from '../../services/api';
 import { Badge, Button, Card, CircularProgress, Dropdown, LoadingSpinner, PageHeader, SectionHeader, StatCard } from '../../components/ui/ui';
@@ -13,6 +13,7 @@ type DashboardSummary = {
   water: { today: { totalMl: number; goalMl: number | null }; history: Array<{ date: string; totalMl: number; goalMl: number | null }>; unresolvedLegacyEntries: number; progressPercent: number | null };
   training: { week: { from: string; to: string }; total: number; completed: number; partial: number; calisthenics: number; yoga: number; latest: { id: string; title: string; type: string; status: string; localDate: string } | null };
   knowledge: { activeArticles: number; favorites: number; recent: Array<{ id: string; title: string; updatedAt: string; category: { id: string; name: string } | null }> };
+  sleep: { lastMain: { durationMinutes: number; estimated: boolean } | null; todayHasRecords: boolean; todayTotalMinutes: number; goalMinutes: number; progressPercent: number | null };
 };
 
 const timezone = 'Asia/Colombo';
@@ -40,6 +41,7 @@ export function DashboardPage() {
       <NavLink to="/tasks" className="dashboard-module-link"><StatCard label="Overdue" value={String(data.tasks.counts.overdue)} detail="Pending past their deadline" icon={<CircleAlert size={18} />} accent="tasks" /></NavLink>
       <NavLink to="/timetable" className="dashboard-module-link"><StatCard label="Activities today" value={String(data.timetable.length)} detail="Scheduled in your timetable" icon={<CalendarDays size={18} />} accent="timetable" /></NavLink>
       <NavLink to="/water" className="dashboard-module-link"><StatCard label="Water today" value={`${(day.totalMl / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 })} L`} detail={day.goalMl === null ? 'No daily goal configured' : `${(day.goalMl / 1000).toLocaleString()} L daily goal`} icon={<Droplets size={18} />} accent="water" /></NavLink>
+      <NavLink to="/sleep" className="dashboard-module-link"><StatCard label="Sleep today" value={data.sleep.todayHasRecords ? `${Math.floor(data.sleep.todayTotalMinutes / 60)}h ${data.sleep.todayTotalMinutes % 60}m` : '—'} detail={data.sleep.lastMain ? `Last main sleep ${Math.floor(data.sleep.lastMain.durationMinutes / 60)}h ${data.sleep.lastMain.durationMinutes % 60}m${data.sleep.lastMain.estimated ? ' · estimated' : ''} · ${data.sleep.progressPercent === null ? 'No sleep logged today' : `${Math.round(data.sleep.progressPercent)}% of goal`}` : `Daily goal ${Math.floor(data.sleep.goalMinutes / 60)}h ${data.sleep.goalMinutes % 60}m · ${data.sleep.todayHasRecords ? `${Math.round(data.sleep.progressPercent ?? 0)}% achieved` : 'No sleep logged today'}`} icon={<MoonStar size={18} />} accent="sleep" /></NavLink>
     </section>
 
     <div className="dashboard-sections">
