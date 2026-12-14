@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Bell, CalendarDays, ChevronLeft, ChevronRight, Droplets, Dumbbell, LayoutDashboard, ListChecks, LogOut, Menu, Moon, Settings, X } from 'lucide-react';
+import { Bell, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Droplets, Dumbbell, LayoutDashboard, ListChecks, LogOut, Menu, Moon, Settings, X } from 'lucide-react';
 import { useAuth } from '../auth/auth-context';
 import { Dropdown, IconButton } from '../components/ui/ui';
 import './app-shell.css';
@@ -12,6 +12,7 @@ const workspaceLinks = [
   { to: '/water', label: 'Water Tracker', icon: Droplets },
   { to: '/sleep', label: 'Sleep Tracker', icon: Moon },
   { to: '/training', label: 'Training', icon: Dumbbell },
+  { to: '/knowledge', label: 'Knowledge Base', icon: BookOpen },
 ];
 const preferenceLinks = [{ to: '/settings', label: 'Settings', icon: Settings }];
 const SIDEBAR_KEY = 'sathsec-zen-sidebar-collapsed';

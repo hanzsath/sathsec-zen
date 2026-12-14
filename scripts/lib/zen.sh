@@ -7,6 +7,10 @@ ZEN_DB="sathsec-zen-db"
 ZEN_API="sathsec-zen-api"
 ZEN_NETWORK="sathsec-zen-net"
 ZEN_VOLUME="sathsec-zen-pgdata"
+ZEN_KNOWLEDGE_VOLUME="sathsec-zen-knowledge-data"
+ZEN_KNOWLEDGE_STORAGE_DIR="/var/lib/sathsec-zen/knowledge"
+ZEN_KNOWLEDGE_QUOTA_BYTES="1000000000"
+ZEN_KNOWLEDGE_MAX_UPLOAD_BYTES="5242880"
 ZEN_API_IMAGE="localhost/sathsec-zen-backend:dev"
 ZEN_APP_SECRET="$ZEN_ROOT/infra/secrets/app-password"
 ZEN_DB_UNIT="sathsec-zen-db.service"
@@ -40,6 +44,17 @@ zen_require_volume() {
   podman volume exists "$ZEN_VOLUME" || { echo "Required persistent volume is missing: $ZEN_VOLUME." >&2; return 1; }
 }
 
+zen_verify_knowledge_volume() {
+  podman volume exists "$ZEN_KNOWLEDGE_VOLUME" || { echo "Required private Knowledge volume is missing: $ZEN_KNOWLEDGE_VOLUME." >&2; return 1; }
+  local driver purpose mountpoint owner_mode
+  driver="$(podman volume inspect "$ZEN_KNOWLEDGE_VOLUME" --format '{{.Driver}}')"
+  purpose="$(podman volume inspect "$ZEN_KNOWLEDGE_VOLUME" --format '{{index .Labels "io.sathsec-zen.role"}}')"
+  [[ "$driver" == local && "$purpose" == knowledge-attachments ]] || { echo 'Knowledge storage volume identity or purpose label is unexpected.' >&2; return 1; }
+  mountpoint="$(podman volume inspect "$ZEN_KNOWLEDGE_VOLUME" --format '{{.Mountpoint}}')"
+  owner_mode="$(podman unshare stat -c '%u:%g:%a' "$mountpoint")"
+  [[ "$owner_mode" == '1000:70:700' ]] || { echo "Knowledge storage ownership or permissions are unsafe (expected 1000:70 mode 700; got $owner_mode)." >&2; return 1; }
+}
+
 zen_require_db_healthy() {
   zen_require_container "$ZEN_DB"
   local status health
@@ -71,13 +86,26 @@ zen_db_snapshot() {
 
 zen_verify_api_config() {
   zen_require_container "$ZEN_API"
-  local network ports mounts
+  local network ports mounts storage_mounts
   network="$(podman inspect --format '{{range $name, $value := .NetworkSettings.Networks}}{{$name}} {{end}}' "$ZEN_API")"
   ports="$(podman inspect --format '{{json .HostConfig.PortBindings}}' "$ZEN_API")"
   mounts="$(podman inspect --format '{{range .Mounts}}{{.Destination}} {{end}}' "$ZEN_API")"
   [[ " $network " == *" $ZEN_NETWORK "* ]] || { echo 'API is not attached to the expected private network.' >&2; return 1; }
   [[ "$ports" == '{"4000/tcp":[{"HostIp":"127.0.0.1","HostPort":"4310"}]}' ]] || { echo 'API does not have the expected loopback-only port mapping.' >&2; return 1; }
-  [[ "${mounts// /}" == '/run/secrets/app_password' ]] || { echo 'API must mount only the runtime app credential.' >&2; return 1; }
+  if [[ "${mounts// /}" != '/run/secrets/app_password' ]]; then
+    zen_verify_knowledge_volume
+    [[ "$(podman inspect --format '{{.Config.User}}' "$ZEN_API")" == '1000:70' ]] || { echo 'API container does not use the approved non-root runtime identity.' >&2; return 1; }
+    storage_mounts="$(podman inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/sathsec-zen/knowledge"}}{{.Type}}:{{.Name}}:{{.Destination}}:{{.RW}} {{end}}{{if eq .Destination "/run/sathsec-zen/maintenance"}}{{.Type}}:{{.Source}}:{{.Destination}}:{{.RW}} {{end}}{{end}}' "$ZEN_API")"
+    [[ "$storage_mounts" == "volume:$ZEN_KNOWLEDGE_VOLUME:$ZEN_KNOWLEDGE_STORAGE_DIR:true bind:$ZEN_API_MAINTENANCE_FILE:/run/sathsec-zen/maintenance:false " ]] || { echo 'API Knowledge storage or maintenance mount differs from the approved configuration.' >&2; return 1; }
+    local api_environment
+    api_environment="$(podman inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$ZEN_API")"
+    grep -Fqx "KNOWLEDGE_STORAGE_DIR=$ZEN_KNOWLEDGE_STORAGE_DIR" <<<"$api_environment" || { echo 'API Knowledge storage path differs from the approved configuration.' >&2; return 1; }
+    grep -Fqx "KNOWLEDGE_STORAGE_QUOTA_BYTES=$ZEN_KNOWLEDGE_QUOTA_BYTES" <<<"$api_environment" || { echo 'API Knowledge storage quota differs from the approved configuration.' >&2; return 1; }
+    grep -Fqx "KNOWLEDGE_MAX_UPLOAD_BYTES=$ZEN_KNOWLEDGE_MAX_UPLOAD_BYTES" <<<"$api_environment" || { echo 'API Knowledge upload limit differs from the approved configuration.' >&2; return 1; }
+    grep -Fqx 'ZEN_MAINTENANCE_FILE=/run/sathsec-zen/maintenance' <<<"$api_environment" || { echo 'API maintenance control path differs from the approved configuration.' >&2; return 1; }
+  elif [[ "$mounts" != '/run/secrets/app_password ' ]]; then
+    echo 'API credential mount set differs from the approved runtime-only configuration.' >&2; return 1
+  fi
   zen_api_runtime_profile >/dev/null
 }
 
@@ -115,13 +143,18 @@ zen_api_runtime_profile() {
 }
 
 zen_wait_api() {
-  local attempt health live ready
+  local attempt state health live ready
   for attempt in $(seq 1 45); do
+    state="$(podman inspect --format '{{.State.Status}}' "$ZEN_API" 2>/dev/null || true)"
     health="$(podman inspect --format '{{.State.Health.Status}}' "$ZEN_API" 2>/dev/null || true)"
-    if [[ "$health" == healthy ]]; then
+    if [[ "$state" == running && "$health" != healthy ]]; then
+      podman healthcheck run "$ZEN_API" >/dev/null 2>&1 || true
+      health="$(podman inspect --format '{{.State.Health.Status}}' "$ZEN_API" 2>/dev/null || true)"
+    fi
+    if [[ "$state" == running ]]; then
       live="$(curl --connect-timeout 2 --max-time 4 --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:4310/api/v1/health/live || true)"
       ready="$(curl --connect-timeout 2 --max-time 4 --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:4310/api/v1/health/ready || true)"
-      [[ "$live" == 200 && "$ready" == 200 ]] && return 0
+      [[ "$health" == healthy && "$live" == 200 && "$ready" == 200 ]] && return 0
     fi
     sleep 2
   done
@@ -147,6 +180,8 @@ zen_run_api_image() {
     *) echo 'Unsupported API runtime profile.' >&2; return 64 ;;
   esac
   [[ -r "$ZEN_APP_SECRET" ]] || { echo 'Runtime app secret is unavailable.' >&2; return 1; }
+  zen_verify_knowledge_volume
+  [[ -f "$ZEN_API_MAINTENANCE_FILE" && ! -L "$ZEN_API_MAINTENANCE_FILE" ]] || { echo 'Maintenance control file must exist before starting the M14 API.' >&2; return 1; }
   podman run --detach --name "$ZEN_API" --requires="$ZEN_DB" \
     --label io.sathsec.project=sathsec-zen --label io.sathsec.role=api \
     --user 1000:70 --restart unless-stopped \
@@ -154,6 +189,12 @@ zen_run_api_image() {
     "${runtime_env[@]}" \
     --env ZEN_DB_ROLE=app --env DATABASE_NAME=sathsec_zen \
     --volume "$ZEN_APP_SECRET:/run/secrets/app_password:ro,rprivate,rbind" \
+    --env KNOWLEDGE_STORAGE_DIR="$ZEN_KNOWLEDGE_STORAGE_DIR" \
+    --env KNOWLEDGE_STORAGE_QUOTA_BYTES="$ZEN_KNOWLEDGE_QUOTA_BYTES" \
+    --env KNOWLEDGE_MAX_UPLOAD_BYTES="$ZEN_KNOWLEDGE_MAX_UPLOAD_BYTES" \
+    --env ZEN_MAINTENANCE_FILE=/run/sathsec-zen/maintenance \
+    --volume "$ZEN_KNOWLEDGE_VOLUME:$ZEN_KNOWLEDGE_STORAGE_DIR:rw,rprivate,rbind" \
+    --volume "$ZEN_API_MAINTENANCE_FILE:/run/sathsec-zen/maintenance:ro,rprivate,rbind" \
     --publish 127.0.0.1:4310:4000 \
     --healthcheck-command 'node /usr/local/bin/zen-healthcheck.mjs' \
     --healthcheck-interval 10s --healthcheck-timeout 3s --healthcheck-start-period 15s --healthcheck-retries 5 \

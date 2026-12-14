@@ -5,6 +5,7 @@ import { pinoHttp } from 'pino-http';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
+import { maintenanceGate } from './middleware/maintenance.js';
 import { healthRouter } from './modules/health/routes.js';
 import { authRouter } from './modules/auth/routes.js';
 import { authenticate } from './modules/auth/middleware.js';
@@ -12,6 +13,7 @@ import { categoriesRouter, tasksRouter } from './modules/tasks/routes.js';
 import { timetableRouter } from './modules/timetable/routes.js';
 import { waterRouter } from './modules/water/routes.js';
 import { trainingRouter } from './modules/training/routes.js';
+import { knowledgeRouter } from './modules/knowledge/routes.js';
 
 export const app = express();
 
@@ -28,6 +30,9 @@ app.use(pinoHttp({
   quietResLogger: true,
   autoLogging: { ignore: (request) => request.url === '/api/v1/health/live' },
 }));
+// Knowledge articles allow larger bounded Markdown bodies; keep the existing
+// request limit unchanged for every other API module.
+app.use('/api/v1/knowledge', express.json({ limit: '2.1mb', strict: true }));
 app.use(express.json({ limit: '64kb', strict: true }));
 app.use(express.urlencoded({ extended: false, limit: '16kb', parameterLimit: 100 }));
 
@@ -38,6 +43,7 @@ app.use('/api/v1', (_request, response, next) => {
   response.set('Pragma', 'no-cache');
   next();
 });
+app.use('/api/v1', maintenanceGate);
 
 app.use('/api/v1/health', healthRouter);
 const loginRequestLimiter = rateLimit({
@@ -64,5 +70,6 @@ app.use('/api/v1/categories', categoriesRouter);
 app.use('/api/v1/timetable', timetableRouter);
 app.use('/api/v1/water', waterRouter);
 app.use('/api/v1/training', trainingRouter);
+app.use('/api/v1/knowledge', knowledgeRouter);
 app.use(notFoundHandler);
 app.use(errorHandler);

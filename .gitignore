@@ -7,5 +7,6 @@ coverage/
 !.env.example
 infra/secrets/
 backups/
+infra/runtime/maintenance
 *.log
 .DS_Store

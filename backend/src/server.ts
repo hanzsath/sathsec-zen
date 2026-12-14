@@ -2,10 +2,12 @@ import { app } from './app.js';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { disconnectDatabase } from './db/prisma.js';
+import { assertKnowledgeStorageReady } from './modules/knowledge/storage.js';
+import { assertMaintenanceControlReady } from './middleware/maintenance.js';
 
-const server = app.listen(env.API_PORT, '0.0.0.0', () => {
-  logger.info({ port: env.API_PORT }, 'API server listening');
-});
+assertMaintenanceControlReady();
+await assertKnowledgeStorageReady();
+const server = app.listen(env.API_PORT, '0.0.0.0', () => logger.info({ port: env.API_PORT }, 'API server listening'));
 
 let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {

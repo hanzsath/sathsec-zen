@@ -22,6 +22,10 @@ const envSchema = z.object({
   LOGIN_REQUESTS_PER_MINUTE: z.coerce.number().int().min(5).max(1000).default(20),
   DATABASE_URL: z.url().refine((value) => value.startsWith('postgresql://') || value.startsWith('postgres://')),
   DIRECT_URL: z.url().refine((value) => value.startsWith('postgresql://') || value.startsWith('postgres://')),
+  KNOWLEDGE_STORAGE_DIR: z.string().min(1).default('/var/lib/sathsec-zen/knowledge'),
+  KNOWLEDGE_STORAGE_QUOTA_BYTES: z.coerce.number().int().min(10_000_000).max(10_000_000_000).default(1_000_000_000),
+  KNOWLEDGE_MAX_UPLOAD_BYTES: z.coerce.number().int().min(100_000).max(5_242_880).default(5_242_880),
+  ZEN_MAINTENANCE_FILE: z.string().min(1).default('/run/sathsec-zen/maintenance'),
 });
 
 const parsed = envSchema.safeParse(process.env);

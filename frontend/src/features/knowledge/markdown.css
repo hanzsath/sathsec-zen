@@ -1,0 +1,13 @@
+.knowledge-markdown { color: var(--color-text, #e8e7f0); line-height: 1.7; overflow-wrap: anywhere; }
+.knowledge-markdown h1, .knowledge-markdown h2, .knowledge-markdown h3, .knowledge-markdown h4 { margin: 1.4em 0 .55em; line-height: 1.25; }
+.knowledge-markdown p, .knowledge-markdown ul, .knowledge-markdown ol, .knowledge-markdown blockquote { margin: .8em 0; }
+.knowledge-markdown a { color: #c4b5fd; text-decoration: underline; text-underline-offset: .15em; }
+.knowledge-markdown blockquote { border-left: 3px solid #8b5cf6; padding-left: 1rem; color: #b7b4c6; }
+.knowledge-markdown :not(pre) > code { border-radius: 4px; background: #23212d; padding: .12em .35em; font-family: ui-monospace, monospace; }
+.knowledge-markdown pre { max-width: 100%; overflow: auto; border: 1px solid #353342; border-radius: 8px; background: #15141b; padding: 1rem; }
+.knowledge-markdown pre code { white-space: pre; font-family: ui-monospace, monospace; }
+.knowledge-markdown table { display: block; max-width: 100%; overflow: auto; border-collapse: collapse; }
+.knowledge-markdown th, .knowledge-markdown td { border: 1px solid #414052; padding: .4rem .65rem; }
+.knowledge-markdown input[type='checkbox'] { accent-color: #a78bfa; }
+.knowledge-markdown img { max-width: 100%; height: auto; border-radius: 8px; }
+.knowledge-markdown__external-image { color: #9c99aa; font-style: italic; }

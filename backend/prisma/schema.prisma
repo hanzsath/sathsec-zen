@@ -108,6 +108,12 @@ model Account {
   trainingExercises TrainingExercise[]
   trainingPlans TrainingPlan[]
   trainingSessions TrainingSession[]
+  knowledgeCategories KnowledgeCategory[]
+  knowledgeArticles KnowledgeArticle[]
+  knowledgeTags KnowledgeTag[]
+  knowledgeArticleLinks KnowledgeArticleLink[]
+  knowledgeArticleRevisions KnowledgeArticleRevision[]
+  knowledgeAttachments KnowledgeAttachment[]
 
   @@map("accounts")
 }
@@ -532,6 +538,143 @@ model TrainingSessionSet {
   @@unique([sessionExerciseId, position])
   @@index([sessionExerciseId])
   @@map("training_session_sets")
+}
+
+model KnowledgeCategory {
+  id        String              @id @default(uuid()) @db.Uuid
+  accountId String              @map("account_id") @db.Uuid
+  parentId  String?             @map("parent_id") @db.Uuid
+  name      String              @db.VarChar(120)
+  sortOrder Int                 @default(0) @map("sort_order")
+  archivedAt DateTime?          @map("archived_at") @db.Timestamptz(3)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  account   Account             @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  parent    KnowledgeCategory?  @relation("KnowledgeCategoryTree", fields: [accountId, parentId], references: [accountId, id], onDelete: Restrict, onUpdate: Cascade)
+  children  KnowledgeCategory[] @relation("KnowledgeCategoryTree")
+  articles  KnowledgeArticle[]
+  revisions KnowledgeArticleRevision[]
+
+  @@unique([accountId, id])
+  @@unique([accountId, name])
+  @@index([accountId, parentId, sortOrder, name])
+  @@index([accountId, archivedAt])
+  @@map("knowledge_categories")
+}
+
+model KnowledgeArticle {
+  id            String                    @id @default(uuid()) @db.Uuid
+  accountId     String                    @map("account_id") @db.Uuid
+  categoryId    String?                   @map("category_id") @db.Uuid
+  title         String                    @db.VarChar(240)
+  summary       String?                   @db.VarChar(1000)
+  markdownBody  String                    @default("") @map("markdown_body")
+  isFavorite    Boolean                   @default(false) @map("is_favorite")
+  archivedAt    DateTime?                 @map("archived_at") @db.Timestamptz(3)
+  sourcePath    String?                   @map("source_path") @db.VarChar(1024)
+  sourceMetadata Json?                   @map("source_metadata") @db.JsonB
+  createdAt     DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  account       Account                   @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  category      KnowledgeCategory?        @relation(fields: [accountId, categoryId], references: [accountId, id], onDelete: Restrict, onUpdate: Cascade)
+  tags          KnowledgeArticleTag[]
+  outgoingLinks KnowledgeArticleLink[]    @relation("KnowledgeLinkSource")
+  incomingLinks KnowledgeArticleLink[]    @relation("KnowledgeLinkTarget")
+  revisions     KnowledgeArticleRevision[]
+  attachments   KnowledgeAttachment[]
+
+  @@unique([accountId, id])
+  @@unique([accountId, sourcePath])
+  @@index([accountId, archivedAt, updatedAt(sort: Desc), id])
+  @@index([accountId, categoryId, archivedAt, updatedAt(sort: Desc), id])
+  @@index([accountId, isFavorite, archivedAt, updatedAt(sort: Desc), id])
+  @@map("knowledge_articles")
+}
+
+model KnowledgeTag {
+  id        String                @id @default(uuid()) @db.Uuid
+  accountId String                @map("account_id") @db.Uuid
+  name      String                @db.VarChar(80)
+  normalizedName String           @map("normalized_name") @db.VarChar(160)
+  createdAt DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  account   Account               @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  articles  KnowledgeArticleTag[]
+
+  @@unique([accountId, id])
+  @@unique([accountId, normalizedName])
+  @@index([accountId, name])
+  @@map("knowledge_tags")
+}
+
+model KnowledgeArticleTag {
+  accountId String           @map("account_id") @db.Uuid
+  articleId String           @map("article_id") @db.Uuid
+  tagId     String           @map("tag_id") @db.Uuid
+  article   KnowledgeArticle @relation(fields: [accountId, articleId], references: [accountId, id], onDelete: Cascade, onUpdate: Cascade)
+  tag       KnowledgeTag     @relation(fields: [accountId, tagId], references: [accountId, id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@id([articleId, tagId])
+  @@index([accountId, tagId, articleId])
+  @@map("knowledge_article_tags")
+}
+
+model KnowledgeArticleLink {
+  id                String           @id @default(uuid()) @db.Uuid
+  accountId         String           @map("account_id") @db.Uuid
+  sourceArticleId   String           @map("source_article_id") @db.Uuid
+  targetArticleId   String?          @map("target_article_id") @db.Uuid
+  targetTitle       String           @map("target_title") @db.VarChar(240)
+  displayText       String?          @map("display_text") @db.VarChar(240)
+  sourcePosition    Int              @default(0) @map("source_position")
+  account           Account          @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  source            KnowledgeArticle @relation("KnowledgeLinkSource", fields: [accountId, sourceArticleId], references: [accountId, id], onDelete: Cascade, onUpdate: Cascade)
+  target            KnowledgeArticle? @relation("KnowledgeLinkTarget", fields: [accountId, targetArticleId], references: [accountId, id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([sourceArticleId, sourcePosition])
+  @@index([accountId, targetArticleId, sourceArticleId])
+  @@index([accountId, sourceArticleId])
+  @@map("knowledge_article_links")
+}
+
+model KnowledgeArticleRevision {
+  id                 String           @id @default(uuid()) @db.Uuid
+  accountId          String           @map("account_id") @db.Uuid
+  articleId          String           @map("article_id") @db.Uuid
+  revision           Int
+  title              String           @db.VarChar(240)
+  summary            String?          @db.VarChar(1000)
+  markdownBody       String           @map("markdown_body")
+  categoryId         String?          @map("category_id") @db.Uuid
+  categoryNameSnapshot String?        @map("category_name_snapshot") @db.VarChar(120)
+  tagsSnapshot       String[]         @default([]) @map("tags_snapshot")
+  changeNote         String?          @map("change_note") @db.VarChar(500)
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  account            Account          @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  article            KnowledgeArticle @relation(fields: [accountId, articleId], references: [accountId, id], onDelete: Restrict, onUpdate: Cascade)
+  category           KnowledgeCategory? @relation(fields: [accountId, categoryId], references: [accountId, id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([accountId, id])
+  @@unique([articleId, revision])
+  @@index([accountId, articleId, revision(sort: Desc)])
+  @@map("knowledge_article_revisions")
+}
+
+model KnowledgeAttachment {
+  id              String           @id @default(uuid()) @db.Uuid
+  accountId       String           @map("account_id") @db.Uuid
+  articleId       String           @map("article_id") @db.Uuid
+  storageKey      String           @unique @map("storage_key") @db.VarChar(80)
+  originalName    String           @map("original_name") @db.VarChar(255)
+  mediaType       String           @map("media_type") @db.VarChar(32)
+  byteSize        Int              @map("byte_size")
+  sha256          String           @db.Char(64)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  account         Account          @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  article         KnowledgeArticle @relation(fields: [accountId, articleId], references: [accountId, id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([accountId, id])
+  @@index([accountId, articleId, createdAt])
+  @@map("knowledge_attachments")
 }
 
 model Notification {

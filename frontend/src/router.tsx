@@ -13,6 +13,7 @@ const TimetablePage = lazy(() => import('./pages/app/TimetablePage').then((modul
 const WaterPage = lazy(() => import('./pages/app/WaterPage').then((module) => ({ default: module.WaterPage })));
 const SleepPage = lazy(() => import('./pages/app/SleepPage').then((module) => ({ default: module.SleepPage })));
 const TrainingPage = lazy(() => import('./features/training/TrainingPage').then((module) => ({ default: module.TrainingPage })));
+const KnowledgePage = lazy(() => import('./features/knowledge/KnowledgePage').then((module) => ({ default: module.KnowledgePage })));
 const SettingsPage = lazy(() => import('./pages/app/SettingsPage').then((module) => ({ default: module.SettingsPage })));
 const NotFoundPage = lazy(() => import('./pages/app/NotFoundPage').then((module) => ({ default: module.NotFoundPage })));
 const loading = <LoadingSpinner label="Opening your workspace…" />;
@@ -32,6 +33,7 @@ export function createAppRoutes(): RouteObject[] {
           { path: 'water', element: <Suspense fallback={loading}><WaterPage /></Suspense> },
           { path: 'sleep', element: <Suspense fallback={loading}><SleepPage /></Suspense> },
           { path: 'training', element: <Suspense fallback={loading}><TrainingPage /></Suspense> },
+          { path: 'knowledge', element: <Suspense fallback={loading}><KnowledgePage /></Suspense> },
           { path: 'settings', element: <Suspense fallback={loading}><SettingsPage /></Suspense> },
         ],
       }],

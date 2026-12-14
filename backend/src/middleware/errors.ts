@@ -23,6 +23,10 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _request, resp
     response.status(error.status).json({ error: { code: error.code, message: error.message } });
     return;
   }
+  if (error && typeof error === 'object' && 'type' in error && error.type === 'entity.too.large') {
+    response.status(413).json({ error: { code: 'REQUEST_TOO_LARGE', message: 'The request exceeds the supported size limit.' } });
+    return;
+  }
   const errorCode = error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
   const metadata = error && typeof error === 'object' && 'meta' in error && error.meta && typeof error.meta === 'object' ? error.meta : undefined;
   const databaseCode = metadata && 'code' in metadata && typeof metadata.code === 'string' ? metadata.code : undefined;

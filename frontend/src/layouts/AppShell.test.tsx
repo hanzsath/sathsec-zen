@@ -14,6 +14,7 @@ function renderShell({ path = '/dashboard', state = 'authenticated', logout = vi
       <Route path="/dashboard" element={<h1>Dashboard content</h1>} /><Route path="/tasks" element={<h1>Tasks content</h1>} />
       <Route path="/timetable" element={<h1>Timetable content</h1>} /><Route path="/water" element={<h1>Water content</h1>} />
       <Route path="/sleep" element={<h1>Sleep content</h1>} /><Route path="/settings" element={<h1>Settings content</h1>} />
+      <Route path="/knowledge" element={<h1>Knowledge content</h1>} />
     </Route></Route>
   </Routes></MemoryRouter></AuthContext.Provider>);
 }
@@ -26,6 +27,7 @@ describe('authenticated application shell', () => {
     expect(screen.getByRole('heading', { name: 'Dashboard content' })).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Workspace' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Tasks' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Knowledge Base' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Notifications' }));
     expect(screen.getByText('Your notification center will appear here in a later milestone.')).toBeTruthy();
   });

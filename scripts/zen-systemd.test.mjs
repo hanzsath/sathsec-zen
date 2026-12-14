@@ -28,6 +28,16 @@ if [[ "$cmd" == container && "\${2:-}" == exists ]]; then
 fi
 if [[ "$cmd" == network && "\${2:-}" == exists ]]; then exit 0; fi
 if [[ "$cmd" == volume && "\${2:-}" == exists ]]; then exit 0; fi
+if [[ "$cmd" == volume && "\${2:-}" == inspect ]]; then
+  case "\${5:-}" in
+    *Driver*) echo local ;;
+    *Labels*) echo knowledge-attachments ;;
+    *Mountpoint*) echo /tmp/zen-systemd-test-volume ;;
+    *) echo "unexpected volume inspect template: \${5:-}" >&2; exit 90 ;;
+  esac
+  exit 0
+fi
+if [[ "$cmd" == unshare && "\${2:-}" == stat ]]; then echo 1000:70:700; exit 0; fi
 if [[ "$cmd" == network && "\${2:-}" == inspect ]]; then echo true; exit 0; fi
 if [[ "$cmd" == inspect ]]; then
   fmt="$3"; name="$4"
@@ -66,6 +76,7 @@ if [[ "$cmd" == start || "$cmd" == attach ]]; then
   if [[ "\${ZEN_TEST_ATTACH_FAIL:-}" == yes && "$cmd" == attach && "\${*: -1}" == sathsec-zen-api ]]; then exit 43; fi
   exit 0
 fi
+if [[ "$cmd" == healthcheck && "\${2:-}" == run ]]; then exit 0; fi
 if [[ "$cmd" == stop ]]; then
   if [[ -s "\${ZEN_TEST_ATTACH_PID:-}" ]]; then kill "$(cat "$ZEN_TEST_ATTACH_PID")" 2>/dev/null || true; fi
   exit 0
@@ -106,6 +117,7 @@ async function fixture(t, options = {}) {
     ZEN_TEST_PODMAN_LOG: log,
     ZEN_TEST_SYSTEMCTL_LOG: systemctlLog,
     ZEN_TEST_ATTACH_PID: attachPid,
+    ZEN_TEST_MAINTENANCE_FILE: path.join(runtime, 'maintenance'),
     XDG_RUNTIME_DIR: runtime,
     ZEN_TEST_DB_STATE: 'exited',
     ZEN_TEST_API_STATE: 'exited',
@@ -239,6 +251,8 @@ test('supported API stop records inhibition before stopping the unit and contain
   assert.equal(result.status, 0, result.stderr);
   assert.equal((await readFile(f.inhibitFile)).length, 0);
   assert.equal((await stat(f.inhibitFile)).mode & 0o777, 0o600);
+  assert.equal((await readFile(path.join(path.dirname(f.inhibitFile), 'maintenance'), 'utf8')), 'maintenance\n');
+  assert.equal((await stat(path.join(path.dirname(f.inhibitFile), 'maintenance'))).mode & 0o777, 0o644);
   assert.match(await f.systemctlLog(), /--user stop sathsec-zen-api\.service/);
   assert.match(await f.log(), /stop --time 10 sathsec-zen-api/);
 });

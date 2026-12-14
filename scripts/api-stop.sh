@@ -4,6 +4,7 @@ source "$(dirname "$0")/lib/zen.sh"
 zen_root_check
 zen_require_rootless
 zen_require_container "$ZEN_API"
+zen_api_maintenance_enable
 if zen_systemd_service_managed "$ZEN_API_UNIT"; then
   zen_api_recovery_inhibit
   systemctl --user stop "$ZEN_API_UNIT"

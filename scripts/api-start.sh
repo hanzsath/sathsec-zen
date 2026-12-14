@@ -16,4 +16,5 @@ fi
 zen_wait_api
 zen_require_db_healthy
 zen_verify_api_config
+zen_api_maintenance_clear
 echo 'API is healthy and ready on 127.0.0.1:4310; no dependency container was started or recreated.'
