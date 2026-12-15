@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({
 
 vi.mock('../../db/prisma.js', () => {
   const prisma: any = {
+    $queryRaw: vi.fn(async () => [{ id: state.account.id }]),
+    $transaction: vi.fn(async (callback: (transaction: any) => unknown) => callback(prisma)),
     appSettings: { findUnique: vi.fn(async () => ({ timezone: 'Europe/London' })) },
     session: {
       findUnique: vi.fn(async ({ where }: any) => where.tokenHash === state.tokenHash ? {

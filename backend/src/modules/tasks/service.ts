@@ -72,6 +72,7 @@ async function ensureLegacyOutcomeSnapshot(tx: any, task: any): Promise<any | nu
 }
 
 async function lockTask(tx: any, accountId: string, id: string): Promise<void> {
+  await tx.$queryRaw(Prisma.sql`SELECT id FROM accounts WHERE id = ${accountId}::uuid FOR UPDATE`);
   await tx.$queryRaw(Prisma.sql`SELECT id FROM tasks WHERE id = ${id}::uuid AND account_id = ${accountId}::uuid FOR UPDATE`);
 }
 
@@ -308,21 +309,26 @@ export async function recoverTask(accountId: string, id: string, input: Recovery
 }
 
 export async function archiveTask(accountId: string, id: string, input: z.infer<typeof archiveTaskSchema>, restore = false) {
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM accounts WHERE id = ${accountId}::uuid FOR UPDATE`);
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM tasks WHERE id = ${id}::uuid AND account_id = ${accountId}::uuid FOR UPDATE`);
   if (!restore) {
-    const task = await (prisma as any).task.findFirst({ where: { id, accountId }, select: { status: true } });
+    const task = await (tx as any).task.findFirst({ where: { id, accountId }, select: { status: true } });
     if (!task) throw new HttpError(404, 'TASK_NOT_FOUND', 'Task not found.');
     if (!['COMPLETED', 'MISSED', 'CANCELLED'].includes(task.status)) throw new HttpError(409, 'TASK_ARCHIVE_REQUIRES_TERMINAL_STATUS', 'Only completed, missed, or cancelled tasks can be archived.');
   }
-  const changed = await (prisma as any).task.updateMany({
+  const changed = await (tx as any).task.updateMany({
     where: { id, accountId, updatedAt: new Date(input.expectedUpdatedAt), archivedAt: restore ? { not: null } : null },
     data: { archivedAt: restore ? null : new Date(), updatedAt: new Date(Math.max(Date.now(), new Date(input.expectedUpdatedAt).getTime() + 1)) },
   });
   if (changed.count !== 1) {
-    const exists = await (prisma as any).task.findFirst({ where: { id, accountId }, select: { id: true } });
+    const exists = await (tx as any).task.findFirst({ where: { id, accountId }, select: { id: true } });
     if (!exists) throw new HttpError(404, 'TASK_NOT_FOUND', 'Task not found.');
     throw new HttpError(409, 'TASK_CHANGED', 'This task changed elsewhere. Refresh it and try again.');
   }
-  return getTask(accountId, id);
+    return (tx as any).task.findFirstOrThrow({ where: { id, accountId }, include: taskInclude });
+  });
+  return taskResponse(updated);
 }
 
 export async function correctTaskOutcome(accountId: string, id: string, input: CorrectionInput) {

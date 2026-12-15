@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../db/prisma.js';
 import { HttpError } from '../../middleware/errors.js';
 import { waterDateValue, waterLocalDate, waterToday, WATER_TIMEZONE } from './dates.js';
@@ -27,6 +28,10 @@ function entryResponse(entry: EntryRecord) {
 
 function isUniqueConflict(error: unknown): boolean {
   return !!error && typeof error === 'object' && 'code' in error && error.code === 'P2002';
+}
+
+async function lockOwner(tx: Prisma.TransactionClient, accountId: string): Promise<void> {
+  await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT id FROM accounts WHERE id = ${accountId}::uuid FOR UPDATE`);
 }
 
 function ensureNotFuture(instant: Date, now = new Date()): void {
@@ -88,15 +93,17 @@ export async function createWaterEntry(accountId: string, input: CreateInput) {
   const occurredAt = input.occurredAt ? new Date(input.occurredAt) : now;
   ensureNotFuture(occurredAt, now);
   const localDate = waterDateValue(waterLocalDate(occurredAt));
-  const entry = await prisma.waterEntry.create({
-    data: { accountId, amountMl: input.amountMl, occurredAt, localDate },
-    select: entrySelect,
+  const entry = await prisma.$transaction(async (tx) => {
+    await lockOwner(tx, accountId);
+    return tx.waterEntry.create({ data: { accountId, amountMl: input.amountMl, occurredAt, localDate }, select: entrySelect });
   });
   return entryResponse(entry);
 }
 
 export async function updateWaterEntry(accountId: string, id: string, input: UpdateInput) {
-  const current = await prisma.waterEntry.findFirst({ where: { id, accountId }, select: entrySelect });
+  const entry = await prisma.$transaction(async (tx) => {
+  await lockOwner(tx, accountId);
+  const current = await tx.waterEntry.findFirst({ where: { id, accountId }, select: entrySelect });
   if (!current) throw new HttpError(404, 'WATER_ENTRY_NOT_FOUND', 'Water entry not found.');
   if (current.updatedAt.toISOString() !== new Date(input.expectedUpdatedAt).toISOString()) {
     throw new HttpError(409, 'WATER_ENTRY_CHANGED', 'This water entry changed elsewhere. Refresh and try again.');
@@ -109,7 +116,7 @@ export async function updateWaterEntry(accountId: string, id: string, input: Upd
   if (occurredAt) ensureNotFuture(occurredAt);
   const localDate = occurredAt ? waterDateValue(waterLocalDate(occurredAt)) : undefined;
   const expected = new Date(input.expectedUpdatedAt);
-  const changed = await prisma.waterEntry.updateMany({
+  const changed = await tx.waterEntry.updateMany({
     where: { id, accountId, updatedAt: expected, localDate: current.localDate },
     data: {
       ...(input.amountMl === undefined ? {} : { amountMl: input.amountMl }),
@@ -118,21 +125,28 @@ export async function updateWaterEntry(accountId: string, id: string, input: Upd
     },
   });
   if (changed.count !== 1) throw new HttpError(409, 'WATER_ENTRY_CHANGED', 'This water entry changed elsewhere. Refresh and try again.');
-  const entry = await prisma.waterEntry.findFirst({ where: { id, accountId }, select: entrySelect });
-  if (!entry) throw new HttpError(404, 'WATER_ENTRY_NOT_FOUND', 'Water entry not found.');
+  const updated = await tx.waterEntry.findFirst({ where: { id, accountId }, select: entrySelect });
+  if (!updated) throw new HttpError(404, 'WATER_ENTRY_NOT_FOUND', 'Water entry not found.');
+  return updated;
+  });
   return entryResponse(entry);
 }
 
 export async function deleteWaterEntry(accountId: string, id: string, expectedUpdatedAt: string): Promise<void> {
-  const deleted = await prisma.waterEntry.deleteMany({ where: { id, accountId, updatedAt: new Date(expectedUpdatedAt) } });
-  if (deleted.count === 1) return;
-  const exists = await prisma.waterEntry.findFirst({ where: { id, accountId }, select: { id: true } });
-  if (!exists) throw new HttpError(404, 'WATER_ENTRY_NOT_FOUND', 'Water entry not found.');
-  throw new HttpError(409, 'WATER_ENTRY_CHANGED', 'This water entry changed elsewhere. Refresh and try again.');
+  await prisma.$transaction(async (tx) => {
+    await lockOwner(tx, accountId);
+    const deleted = await tx.waterEntry.deleteMany({ where: { id, accountId, updatedAt: new Date(expectedUpdatedAt) } });
+    if (deleted.count === 1) return;
+    const exists = await tx.waterEntry.findFirst({ where: { id, accountId }, select: { id: true } });
+    if (!exists) throw new HttpError(404, 'WATER_ENTRY_NOT_FOUND', 'Water entry not found.');
+    throw new HttpError(409, 'WATER_ENTRY_CHANGED', 'This water entry changed elsewhere. Refresh and try again.');
+  });
 }
 
 export async function attributeLegacyWaterEntry(accountId: string, id: string, expectedUpdatedAt: string, confirmedLocalDate: string) {
-  const current = await prisma.waterEntry.findFirst({ where: { id, accountId }, select: entrySelect });
+  const entry = await prisma.$transaction(async (tx) => {
+  await lockOwner(tx, accountId);
+  const current = await tx.waterEntry.findFirst({ where: { id, accountId }, select: entrySelect });
   if (!current) throw new HttpError(404, 'WATER_ENTRY_NOT_FOUND', 'Water entry not found.');
   if (current.localDate !== null) throw new HttpError(409, 'WATER_ENTRY_ALREADY_ATTRIBUTED', 'This water entry has already been attributed.');
   if (current.updatedAt.toISOString() !== new Date(expectedUpdatedAt).toISOString()) {
@@ -142,13 +156,15 @@ export async function attributeLegacyWaterEntry(accountId: string, id: string, e
   if (confirmedLocalDate !== derivedLocalDate) {
     throw new HttpError(409, 'WATER_ATTRIBUTION_PREVIEW_CHANGED', 'The attribution preview changed. Refresh and confirm again.');
   }
-  const changed = await prisma.waterEntry.updateMany({
+  const changed = await tx.waterEntry.updateMany({
     where: { id, accountId, updatedAt: new Date(expectedUpdatedAt), localDate: null },
     data: { localDate: waterDateValue(derivedLocalDate), updatedAt: new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1)) },
   });
   if (changed.count !== 1) throw new HttpError(409, 'WATER_ENTRY_CHANGED', 'This water entry changed elsewhere. Refresh and try again.');
-  const entry = await prisma.waterEntry.findFirst({ where: { id, accountId }, select: entrySelect });
-  if (!entry) throw new HttpError(404, 'WATER_ENTRY_NOT_FOUND', 'Water entry not found.');
+  const updated = await tx.waterEntry.findFirst({ where: { id, accountId }, select: entrySelect });
+  if (!updated) throw new HttpError(404, 'WATER_ENTRY_NOT_FOUND', 'Water entry not found.');
+  return updated;
+  });
   return entryResponse(entry);
 }
 
@@ -159,9 +175,11 @@ function sameGoal(a: { id: string; effectiveDate: Date; revision: number } | nul
 
 export async function setWaterGoalToday(accountId: string, input: GoalInput) {
   const today = waterToday();
+  await prisma.$transaction(async (tx) => {
+  await lockOwner(tx, accountId);
   if (input.effectiveDate !== today) throw new HttpError(409, 'WATER_GOAL_DATE_CHANGED', 'The selected goal date is no longer today. Refresh and try again.');
   const todayValue = waterDateValue(today);
-  const applicable = await prisma.waterGoalHistory.findFirst({
+  const applicable = await tx.waterGoalHistory.findFirst({
     where: { accountId, effectiveDate: { lte: todayValue } },
     orderBy: { effectiveDate: 'desc' },
     select: goalSelect,
@@ -173,14 +191,14 @@ export async function setWaterGoalToday(accountId: string, input: GoalInput) {
   if (applicable && dateLabel(applicable.effectiveDate) === today) {
     if (!input.confirmReplacement) throw new HttpError(409, 'WATER_GOAL_CONFIRMATION_REQUIRED', 'Confirm replacing today’s existing goal.');
     if (applicable.revision >= 2_147_483_647) throw new HttpError(409, 'WATER_GOAL_REVISION_EXHAUSTED', 'This goal can no longer be changed safely.');
-    const changed = await prisma.waterGoalHistory.updateMany({
+    const changed = await tx.waterGoalHistory.updateMany({
       where: { id: applicable.id, accountId, effectiveDate: todayValue, revision: applicable.revision },
       data: { goalMl: input.goalMl, revision: { increment: 1 } },
     });
     if (changed.count !== 1) throw new HttpError(409, 'WATER_GOAL_CHANGED', 'The goal changed elsewhere. Refresh and try again.');
   } else {
     try {
-      await prisma.waterGoalHistory.create({
+      await tx.waterGoalHistory.create({
         data: { accountId, effectiveDate: todayValue, goalMl: input.goalMl, revision: 1 },
         select: goalSelect,
       });
@@ -189,5 +207,6 @@ export async function setWaterGoalToday(accountId: string, input: GoalInput) {
       throw error;
     }
   }
+  });
   return getWaterDay(accountId, today);
 }

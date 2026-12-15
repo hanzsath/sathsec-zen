@@ -16,6 +16,7 @@
     "test:integration:knowledge": "vitest run --config vitest.integration.config.ts src/modules/knowledge/knowledge.db.integration.ts",
     "test:integration:dashboard": "vitest run --config vitest.integration.config.ts src/modules/dashboard/dashboard.db.integration.ts",
     "test:integration:sleep": "vitest run --config vitest.integration.config.ts src/modules/sleep/sleep.db.integration.ts",
+    "test:integration:reminders": "vitest run --config vitest.integration.config.ts src/modules/notifications/reminders.db.integration.ts",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",
     "prisma:migrate:deploy": "prisma migrate deploy",

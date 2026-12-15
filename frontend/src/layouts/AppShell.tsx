@@ -4,6 +4,7 @@ import { BookOpen, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CircleU
 import { useAuth } from '../auth/auth-context';
 import { IconButton } from '../components/ui/ui';
 import './app-shell.css';
+import { RemindersProvider } from '../features/reminders/RemindersProvider';
 
 const workspaceLinks = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -101,7 +102,7 @@ export function AppShell() {
     </aside>
     <main id="main-content" className="app-main" tabIndex={-1}>
       <IconButton className="app-mobile-toggle" label={mobileOpen ? 'Close navigation' : 'Open navigation'} onClick={() => setMobileOpen((open) => !open)} ref={mobileToggle}>{mobileOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}</IconButton>
-      <div className="app-main__inner"><Outlet /></div>
+      <div className="app-main__inner"><RemindersProvider><Outlet /></RemindersProvider></div>
     </main>
     <div className="app-live-region" aria-live="polite" aria-atomic="true" />
   </div>;

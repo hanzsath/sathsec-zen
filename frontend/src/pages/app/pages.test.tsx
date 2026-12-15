@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthContext, type AuthContextValue } from '../../auth/auth-context';
 import { NotFoundPage } from './NotFoundPage';
 import { SettingsPage } from './SettingsPage';
+import { RemindersProvider } from '../../features/reminders/RemindersProvider';
 import { SleepPage } from './SleepPage';
 import { TimetablePage } from './TimetablePage';
 import { WaterPage } from './WaterPage';
@@ -23,7 +24,7 @@ vi.mock('../../features/water/water-hooks', () => ({
 const auth: AuthContextValue = { account: { id: 'owner', username: 'owner' }, state: 'authenticated', login: async () => {}, logout: async () => {}, initialize: async () => {} };
 function withProviders(children: ReactNode) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={queryClient}><AuthContext.Provider value={auth}><MemoryRouter>{children}</MemoryRouter></AuthContext.Provider></QueryClientProvider>);
+  return render(<QueryClientProvider client={queryClient}><AuthContext.Provider value={auth}><MemoryRouter><RemindersProvider>{children}</RemindersProvider></MemoryRouter></AuthContext.Provider></QueryClientProvider>);
 }
 
 describe('M3 page foundations', () => {

@@ -16,6 +16,7 @@ import { trainingRouter } from './modules/training/routes.js';
 import { knowledgeRouter } from './modules/knowledge/routes.js';
 import { dashboardRouter } from './modules/dashboard/routes.js';
 import { sleepRouter } from './modules/sleep/routes.js';
+import { notificationsRouter } from './modules/notifications/routes.js';
 
 export const app = express();
 
@@ -73,6 +74,7 @@ app.use('/api/v1/categories', categoriesRouter);
 app.use('/api/v1/timetable', timetableRouter);
 app.use('/api/v1/water', waterRouter);
 app.use('/api/v1/sleep', sleepRouter);
+app.use('/api/v1/notifications', notificationsRouter);
 app.use('/api/v1/training', trainingRouter);
 app.use('/api/v1/knowledge', knowledgeRouter);
 app.use(notFoundHandler);

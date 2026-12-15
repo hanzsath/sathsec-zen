@@ -117,9 +117,9 @@ The following product routes are not implemented in M2; when added, they inherit
 | Area | Planned routes |
 |---|---|
 | Dashboard | `GET /dashboard?date=YYYY-MM-DD` |
-| Timetable | M5 recurring definition CRUD, schedule, summary and current/next endpoints are implemented; dated occurrence status, exceptions and reminders remain future scope. |
-| Water and sleep | M6 implements daily `/water` entry list/create/edit/delete and historical goal lookup; goal settings, charts and reminders remain future scope. `/sleep/*` is not implemented. |
-| Notifications | `/notifications` and preference/read/dismiss operations |
+| Timetable | Recurring definitions, dated outcome records, schedule exceptions, projections and M17 in-app reminders are implemented. |
+| Water and sleep | Water and Sleep APIs provide entries, goals and history; M17 adds in-app reminder evaluation over those canonical records. |
+| Notifications | `/notifications/preferences` GET/PUT, `/notifications/evaluate` POST, bounded `GET /notifications`, and confirmed `POST /notifications/:id/read` or `/dismiss` are implemented. All are authenticated and owner-scoped; unsafe routes require exact Origin and CSRF validation. Evaluation persists only notification rows and is rate-limited. |
 | Settings and exports | `/settings`, `/exports/json`, and module CSV exports |
 
 Zod validates request bodies. Feature work will add bounded list pagination, stable sorting and response schemas alongside each module.
