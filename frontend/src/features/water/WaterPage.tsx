@@ -202,7 +202,7 @@ export function WaterPage() {
       </form>
     </Card>
 
-    <Card className="water-goal-management">
+    <Card id="water-goal-settings" className="water-goal-management">
       <div><h2>{goalForToday ? (sameDayGoal ? "Today's goal" : 'Change daily goal') : 'Set daily goal'}</h2><p>{goalForToday ? `${goalForToday.amountMl.toLocaleString()} mL currently applies today.` : 'No goal is set yet. Previous dates will remain unchanged.'}</p></div>
       <form className="water-goal-form" onSubmit={(event) => { event.preventDefault(); const amountMl = Number(goalAmount); if (sameDayGoal && currentGoal) setGoalConfirmation({ amountMl, current: currentGoal }); else void saveGoal(false); }}>
         <Input label="Daily goal (mL)" type="number" min="1" max={MAX_WATER_ENTRY_ML} step="1" inputMode="numeric" value={goalAmount} onChange={(event) => setGoalAmount(event.target.value)} required hint="Positive whole number, up to 10,000 mL. This is a software limit, not a recommendation." />

@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { Bell, BookOpen, CalendarDays, CheckSquare, Droplets, Dumbbell, MoonStar, RefreshCw, CircleAlert } from 'lucide-react';
+import { BookOpen, CalendarDays, CheckSquare, Droplets, Dumbbell, MoonStar, RefreshCw, CircleAlert } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { apiRequest } from '../../services/api';
-import { Badge, Button, Card, CircularProgress, Dropdown, LoadingSpinner, PageHeader, SectionHeader, StatCard } from '../../components/ui/ui';
+import { Badge, Button, Card, CircularProgress, LoadingSpinner, PageHeader, SectionHeader, StatCard } from '../../components/ui/ui';
 import './dashboard.css';
 
 type DashboardSummary = {
@@ -34,11 +34,11 @@ export function DashboardPage() {
 
   const day = data.water.today;
   return <div className="dashboard-page">
-    <div className="dashboard-intro"><PageHeader eyebrow={dateLabel(data.date)} title={welcome} description="A clear view of what is happening in your workspace today." /><Dropdown label="Notifications" trigger={<Bell size={19} aria-hidden="true" />}><div className="dashboard-notifications"><h2>Notifications</h2><p>Notification preferences are available in Settings.</p><NavLink to="/settings#notifications">Open notification settings</NavLink></div></Dropdown></div>
+    <div className="dashboard-intro"><PageHeader eyebrow={dateLabel(data.date)} title={welcome} description="A clear view of what is happening in your workspace today." /></div>
 
     <section className="dashboard-summary" aria-label="Workspace summary">
       <NavLink to="/tasks" className="dashboard-module-link"><StatCard label="Tasks today" value={String(data.tasks.counts.dueToday)} detail={`${data.tasks.counts.pendingToday} pending · ${data.tasks.counts.completedToday} completed`} icon={<CheckSquare size={18} />} accent="tasks" /></NavLink>
-      <NavLink to="/tasks" className="dashboard-module-link"><StatCard label="Overdue" value={String(data.tasks.counts.overdue)} detail="Pending past their deadline" icon={<CircleAlert size={18} />} accent="tasks" /></NavLink>
+      <NavLink to="/tasks" className="dashboard-module-link"><StatCard label="Overdue" value={String(data.tasks.counts.overdue)} detail="Pending past their deadline" icon={<CircleAlert size={18} />} accent="error" /></NavLink>
       <NavLink to="/timetable" className="dashboard-module-link"><StatCard label="Activities today" value={String(data.timetable.length)} detail="Scheduled in your timetable" icon={<CalendarDays size={18} />} accent="timetable" /></NavLink>
       <NavLink to="/water" className="dashboard-module-link"><StatCard label="Water today" value={`${(day.totalMl / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 })} L`} detail={day.goalMl === null ? 'No daily goal configured' : `${(day.goalMl / 1000).toLocaleString()} L daily goal`} icon={<Droplets size={18} />} accent="water" /></NavLink>
       <NavLink to="/sleep" className="dashboard-module-link"><StatCard label="Sleep today" value={data.sleep.todayHasRecords ? `${Math.floor(data.sleep.todayTotalMinutes / 60)}h ${data.sleep.todayTotalMinutes % 60}m` : '—'} detail={data.sleep.lastMain ? `Last main sleep ${Math.floor(data.sleep.lastMain.durationMinutes / 60)}h ${data.sleep.lastMain.durationMinutes % 60}m${data.sleep.lastMain.estimated ? ' · estimated' : ''} · ${data.sleep.progressPercent === null ? 'No sleep logged today' : `${Math.round(data.sleep.progressPercent)}% of goal`}` : `Daily goal ${Math.floor(data.sleep.goalMinutes / 60)}h ${data.sleep.goalMinutes % 60}m · ${data.sleep.todayHasRecords ? `${Math.round(data.sleep.progressPercent ?? 0)}% achieved` : 'No sleep logged today'}`} icon={<MoonStar size={18} />} accent="sleep" /></NavLink>

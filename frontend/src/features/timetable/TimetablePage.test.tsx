@@ -63,9 +63,13 @@ describe('TimetablePage', () => {
     expect(screen.getByText('2h')).toBeTruthy();
     expect(screen.getByRole('region', { name: /weekly schedule/i })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /focus block/i }).length).toBeGreaterThan(0);
-    expect(document.querySelector('.timetable-block')?.getAttribute('style')).toContain('top: 540px');
-    expect(document.querySelector('.timetable-block')?.getAttribute('style')).toContain('height: 60px');
+    expect(document.querySelector('.timetable-block')?.getAttribute('style')).toContain('top: 135px');
+    expect(document.querySelector('.timetable-block')?.getAttribute('style')).toContain('height: 45px');
     expect(screen.getByText('Monday through Sunday')).toBeTruthy();
+    expect(screen.getByText('Showing 06:00–24:00')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Full 24 hours' }));
+    expect(screen.getByText('Full 24-hour view')).toBeTruthy();
+    expect(screen.getByText('00:00')).toBeTruthy();
   });
 
   it('switches to the daily agenda and shows current activity status', async () => {
@@ -156,8 +160,8 @@ describe('TimetablePage', () => {
     const disabledRow = screen.getByRole('heading', { name: 'Rest block' }).closest<HTMLElement>('.timetable-activity-row')!;
     expect(within(activeRow).getByRole('button', { name: 'Disable' })).toBeTruthy();
     expect(within(disabledRow).getByRole('button', { name: 'Enable' })).toBeTruthy();
-    expect(within(activeRow).getByRole('button', { name: 'Edit' })).toBeTruthy();
-    expect(within(disabledRow).getByRole('button', { name: 'Edit' })).toBeTruthy();
+    expect(within(activeRow).getByRole('button', { name: 'Edit Focus block' })).toBeTruthy();
+    expect(within(disabledRow).getByRole('button', { name: 'Edit Rest block' })).toBeTruthy();
     expect(within(activeRow).getByRole('button', { name: 'Delete Focus block from the timetable' })).toBeTruthy();
     expect(within(disabledRow).getByRole('button', { name: 'Delete Rest block from the timetable' })).toBeTruthy();
   });

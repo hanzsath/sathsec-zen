@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useState, type FormEvent } from 'react';
-import { Monitor, LogOut, KeyRound } from 'lucide-react';
-import { Alert, Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Input, LoadingSpinner, SectionHeader } from '../../components/ui/ui';
+import { Monitor, LogOut, KeyRound, Eye, EyeOff } from 'lucide-react';
+import { Alert, Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, LoadingSpinner, SectionHeader, Toast } from '../../components/ui/ui';
 import { apiRequest } from '../../services/api';
 import './privacy-security.css';
 
@@ -35,7 +35,7 @@ const eventName: Record<LoginEvent['eventType'], string> = {
   LOGIN_TEMPORARILY_RESTRICTED: 'Sign-in temporarily restricted',
 };
 
-export function PrivacySecuritySection() {
+export function PrivacySecuritySection({ mode = 'all' }: { mode?: 'all' | 'security' | 'password' }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [revokeTarget, setRevokeTarget] = useState<SessionInfo | null>(null);
@@ -43,10 +43,11 @@ export function PrivacySecuritySection() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [visiblePasswords, setVisiblePasswords] = useState({ current: false, next: false, confirm: false });
   const [notice, setNotice] = useState('');
 
-  const sessions = useQuery({ queryKey: ['auth-sessions'], queryFn: () => apiRequest<{ sessions: SessionInfo[] }>('/auth/sessions') });
-  const history = useQuery({ queryKey: ['auth-login-history'], queryFn: () => apiRequest<{ events: LoginEvent[] }>('/auth/login-history?limit=30') });
+  const sessions = useQuery({ queryKey: ['auth-sessions'], queryFn: () => apiRequest<{ sessions: SessionInfo[] }>('/auth/sessions'), enabled: mode !== 'password' });
+  const history = useQuery({ queryKey: ['auth-login-history'], queryFn: () => apiRequest<{ events: LoginEvent[] }>('/auth/login-history?limit=30'), enabled: mode !== 'password' });
   const refreshSecurityQueries = async () => Promise.all([
     queryClient.invalidateQueries({ queryKey: ['auth-sessions'] }),
     queryClient.invalidateQueries({ queryKey: ['auth-login-history'] }),
@@ -79,13 +80,14 @@ export function PrivacySecuritySection() {
   const sessionsError = sessions.error || history.error;
   const mutationError = revokeSession.error || revokeOthers.error || changePassword.error;
 
-  return <section className="privacy-security" id="security" aria-labelledby="privacy-security-title">
-    <header className="privacy-security__intro"><h2 id="privacy-security-title">Privacy &amp; Security</h2><p>Review sign-in activity, manage sessions and update your password.</p></header>
+  return <section className="privacy-security" id={mode === 'password' ? 'account-password' : 'security'} aria-label={mode === 'password' ? 'Account password' : undefined} aria-labelledby={mode === 'password' ? undefined : 'privacy-security-title'}>
+    {mode !== 'password' && <header className="privacy-security__intro"><h2 id="privacy-security-title">Privacy &amp; Security</h2><p>Review sign-in activity and manage sessions.</p></header>}
 
-    {notice && <Alert tone="success">{notice}</Alert>}
-    {sessionsError && <ErrorState title="Security information unavailable" description="Your session or login history could not be loaded. No missing data is being shown as empty." onRetry={() => { void sessions.refetch(); void history.refetch(); }} />}
+    {notice && <Toast message={notice} onDismiss={() => setNotice('')} />}
+    {mode !== 'password' && sessionsError && <ErrorState title="Security information unavailable" description="Your session or login history could not be loaded. No missing data is being shown as empty." onRetry={() => { void sessions.refetch(); void history.refetch(); }} />}
     {mutationError && <Alert tone="error" title="Security change failed">{mutationError.message}</Alert>}
 
+    {mode !== 'password' && <>
     <Card className="privacy-security__card">
       <SectionHeader title="Active sessions" description="These are valid authenticated sessions, not a live-device or online-presence indicator." action={sessions.data && sessions.data.sessions.filter((session) => !session.current).length > 0 ? <Button variant="danger" onClick={() => setConfirmOthers(true)} disabled={revokeOthers.isPending}>Sign out other sessions</Button> : undefined} />
       {sessions.isPending ? <LoadingSpinner label="Loading sessions…" /> : sessions.error ? null : sessions.data?.sessions.length ? <ul className="privacy-session-list">
@@ -114,16 +116,17 @@ export function PrivacySecuritySection() {
       </ol> : <EmptyState title="No login history available" description="Recorded sign-in events will appear here." />}
       <p className="privacy-security__note">Events use the recorded security-event timestamp. Attempts for unknown or misspelled usernames cannot be attributed to this account.</p>
     </Card>
+    </>}
 
-    <Card className="privacy-security__card" id="password">
+    {mode !== 'security' && <Card className="privacy-security__card" id="password">
       <SectionHeader title="Change password" description="Changing your password revokes all sessions. You will need to sign in again." />
       <form className="privacy-password-form" onSubmit={submitPassword}>
-        <Input label="Current password" type="password" autoComplete="current-password" required maxLength={1024} value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
-        <Input label="New password" type="password" autoComplete="new-password" required minLength={12} maxLength={1024} hint="Use at least 12 characters." value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
-        <Input label="Confirm new password" type="password" autoComplete="new-password" required minLength={12} maxLength={1024} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} />
+        <div className="ui-field"><label className="ui-field__label" htmlFor="settings-current-password">Current password</label><span className="settings-password-control"><input className="ui-control" id="settings-current-password" type={visiblePasswords.current ? 'text' : 'password'} autoComplete="current-password" required maxLength={1024} value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} /><button className="settings-password-toggle" type="button" aria-label={visiblePasswords.current ? 'Hide current password' : 'Show current password'} onClick={() => setVisiblePasswords((value) => ({ ...value, current: !value.current }))}>{visiblePasswords.current ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}</button></span></div>
+        <div className="ui-field"><label className="ui-field__label" htmlFor="settings-new-password">New password</label><span className="settings-password-control"><input className="ui-control" id="settings-new-password" type={visiblePasswords.next ? 'text' : 'password'} autoComplete="new-password" required minLength={12} maxLength={1024} aria-describedby="new-password-hint" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /><button className="settings-password-toggle" type="button" aria-label={visiblePasswords.next ? 'Hide new password' : 'Show new password'} onClick={() => setVisiblePasswords((value) => ({ ...value, next: !value.next }))}>{visiblePasswords.next ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}</button></span><small className="ui-field__hint" id="new-password-hint">Use at least 12 characters.</small></div>
+        <div className="ui-field"><label className="ui-field__label" htmlFor="settings-confirm-password">Confirm new password</label><span className="settings-password-control"><input className="ui-control" id="settings-confirm-password" type={visiblePasswords.confirm ? 'text' : 'password'} autoComplete="new-password" required minLength={12} maxLength={1024} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /><button className="settings-password-toggle" type="button" aria-label={visiblePasswords.confirm ? 'Hide confirmation password' : 'Show confirmation password'} onClick={() => setVisiblePasswords((value) => ({ ...value, confirm: !value.confirm }))}>{visiblePasswords.confirm ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}</button></span></div>
         <Button type="submit" loading={changePassword.isPending}><KeyRound size={16} aria-hidden="true" /> Change password</Button>
       </form>
-    </Card>
+    </Card>}
 
     <ConfirmDialog open={!!revokeTarget} title="Sign out this session?" description={revokeTarget ? `${revokeTarget.browser} on ${revokeTarget.operatingSystem} will no longer be able to use this account.` : ''} confirmLabel={revokeSession.isPending ? 'Signing out…' : 'Sign out session'} danger onClose={() => { if (!revokeSession.isPending) setRevokeTarget(null); }} onConfirm={() => { if (revokeTarget && !revokeSession.isPending) revokeSession.mutate(revokeTarget.id); }} />
     <ConfirmDialog open={confirmOthers} title="Sign out other sessions?" description="All other valid sessions will be revoked. This session remains signed in." confirmLabel={revokeOthers.isPending ? 'Signing out…' : 'Sign out other sessions'} danger onClose={() => { if (!revokeOthers.isPending) setConfirmOthers(false); }} onConfirm={() => { if (!revokeOthers.isPending) revokeOthers.mutate(); }} />

@@ -44,6 +44,7 @@ describe('DashboardPage', () => {
     expect(screen.getByText('No activities are scheduled for today.')).toBeTruthy();
     expect(screen.getByText('Daily goal not set')).toBeTruthy();
     expect(screen.getByRole('img', { name: /Water intake for the seven days through today/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Notifications/ })).toBeNull();
     expect(screen.getByText('Your Knowledge Base has no active articles yet.')).toBeTruthy();
     expect(apiRequest).toHaveBeenCalledWith('/dashboard/summary');
   });

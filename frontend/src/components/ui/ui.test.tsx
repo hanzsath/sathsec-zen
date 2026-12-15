@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { Alert, CircularProgress, Dropdown, EmptyState, ErrorState, LoadingSpinner, Modal, ProgressBar, Skeleton, Tabs } from './ui';
+import { ActionButton, Alert, CircularProgress, Dropdown, EmptyState, ErrorState, IconButton, LoadingSpinner, Modal, ProgressBar, Skeleton, Tabs, Toast } from './ui';
 
 describe('shared UI states and controls', () => {
   it('renders explicit loading and error states', () => {
@@ -44,5 +44,17 @@ describe('shared UI states and controls', () => {
     expect(screen.getByRole('tab', { name: 'Week' }).getAttribute('aria-selected')).toBe('true');
     fireEvent.click(screen.getByRole('tab', { name: 'Month' })); expect(onChange).toHaveBeenCalledWith('month');
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Week' }), { key: 'ArrowRight' }); expect(onChange).toHaveBeenLastCalledWith('month');
+  });
+
+  it('uses labeled shared action controls and dismisses success toasts after five seconds', async () => {
+    vi.useFakeTimers();
+    const dismiss = vi.fn();
+    render(<><IconButton label="Edit task"><span aria-hidden="true">E</span></IconButton><ActionButton action="delete" label="Delete task"><span aria-hidden="true">D</span></ActionButton><Toast message="Saved" onDismiss={dismiss} /></>);
+    expect(screen.getByRole('button', { name: 'Edit task' }).className).toContain('ui-icon-button--edit');
+    expect(screen.getByRole('button', { name: 'Delete task' }).className).toContain('ui-action-button--delete');
+    expect(screen.getByRole('status').textContent).toContain('Saved');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(dismiss).toHaveBeenCalledOnce();
+    vi.useRealTimers();
   });
 });

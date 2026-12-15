@@ -13,8 +13,13 @@ export function Button({ variant = 'secondary', loading = false, disabled, child
 }
 
 export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { label: string }>(function IconButton({ label, className = '', ...props }, ref) {
-  return <button ref={ref} className={`ui-icon-button ${className}`} aria-label={label} title={label} {...props} />;
+  const action = /^(edit|delete|view|archive|close|dismiss)/i.exec(label)?.[1]?.toLowerCase();
+  return <button ref={ref} className={`ui-icon-button ${action ? `ui-icon-button--${action === 'dismiss' ? 'close' : action}` : ''} ${className}`} aria-label={label} title={label} {...props} />;
 });
+
+export function ActionButton({ action, label, className = '', children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { action: 'edit' | 'delete' | 'view' | 'archive' | 'close' | 'save'; label: string }) {
+  return <button className={`ui-action-button ui-action-button--${action} ${className}`} type="button" aria-label={label} title={label} {...props}>{children}</button>;
+}
 
 export function Card({ children, className = '', as: Element = 'section', ...props }: { children: ReactNode; className?: string; as?: 'section' | 'article' | 'div' } & React.HTMLAttributes<HTMLElement>) {
   return <Element className={`ui-card ${className}`} {...props}>{children}</Element>;
@@ -150,8 +155,11 @@ export function Alert({ title, children, tone = 'info' }: { title?: string; chil
   return <div className={`ui-alert ui-alert--${tone}`} role={tone === 'error' ? 'alert' : 'status'}>{title && <strong>{title}</strong>}<div>{children}</div></div>;
 }
 
-export function Toast({ message, onDismiss }: { message: string; onDismiss: () => void }) {
-  return <div className="ui-toast" role="status" aria-live="polite"><span>{message}</span><IconButton label="Dismiss notification" onClick={onDismiss}><X size={16} aria-hidden="true" /></IconButton></div>;
+export function Toast({ message, onDismiss, tone = 'success', persistent = false }: { message: string; onDismiss: () => void; tone?: 'success' | 'error' | 'warning' | 'info'; persistent?: boolean }) {
+  const dismissRef = useRef(onDismiss); dismissRef.current = onDismiss;
+  useEffect(() => { if (persistent || !message) return; const timer = window.setTimeout(() => dismissRef.current(), 5000); return () => window.clearTimeout(timer); }, [message, persistent]);
+  if (!message) return null;
+  return <div className={`ui-toast ui-toast--${tone}`} role={tone === 'error' && persistent ? 'alert' : 'status'} aria-live={tone === 'error' && persistent ? 'assertive' : 'polite'}><span>{message}</span><IconButton label="Dismiss notification" onClick={onDismiss}><X size={16} aria-hidden="true" /></IconButton></div>;
 }
 
 export function ConfirmDialog({ open, title, description, confirmLabel = 'Confirm', onConfirm, onClose, danger = false }: { open: boolean; title: string; description: string; confirmLabel?: string; onConfirm: () => void; onClose: () => void; danger?: boolean }) {

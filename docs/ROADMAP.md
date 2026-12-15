@@ -39,9 +39,10 @@ Milestones after A03 reflect the owner-approved product direction. Future number
 | M18.3D — Production Zen PostgreSQL recovery | **Deferred; separate owner and database-access approval required.** | Graceful DB interruption/recovery would interrupt Zen and may affect shared host capacity. No drill is currently required for release. |
 | VPS reboot recovery | **Optional future exercise; not a release requirement.** | A reboot affects every hosted application and network service. Only consider it under separate server-wide approval and a maintenance window. |
 | M18.4 — Retention and privacy safeguards | **Policy guidance documented; operational choices remain owner-controlled.** | No retention execution or personal-history deletion. Preserve article revisions and tracking history by default; off-host backup and retention choices remain separate decisions. |
-| M18.5 — Essential source hardening | **Deployed 2026-12-15. Owner browser acceptance pending.** | Bounded API liveness recovery, clean intentional DB shutdown, PNG decompression cap and Knowledge export limits. No infrastructure, schema or dependency changes. Failure-injection behavior remains unverified in production. |
-| M18.6 — Final verification | **Pending owner browser acceptance.** | Confirm everyday application behavior and then checkpoint locally. A VPS reboot is not required for release sign-off. |
-| M19 — Final UI/UX Polish | Deferred visual backlog after functional milestones and M18 hardening: add blue Water progress fills and chart bars while keeping monochrome surfaces; compact Tasks cards, rows, filters and controls; reduce Timetable row heights, card density and scrolling while preserving custom activity colors; reorganize Settings into compact Account, Appearance, Module Preferences and Privacy & Security navigation without presenting unavailable features as functional; remove the Dashboard notification bell while retaining data summaries and future reminder preferences in Settings. | Preserve Zen Monochrome, header-free layout, collapsible sidebar, bottom profile menu and separate CSS. No functional scope expansion. |
+| M18.5 — Essential source hardening | **Complete and deployed 2026-12-15; owner browser acceptance ALL PASS.** | Bounded API liveness recovery, clean intentional DB shutdown, PNG decompression cap and Knowledge export limits. No infrastructure, schema or dependency changes. Failure-injection behavior remains unverified in production. |
+| M18.6 — Final verification | **Complete; owner browser acceptance ALL PASS.** | Everyday application behavior accepted. A VPS reboot is not required for release sign-off. |
+| M19 — Final UI/UX Polish | **Complete and deployed; owner reports M19.2 browser acceptance ALL PASS.** | Monochrome UI refinements include compact dashboard cards, shared action/toast controls, a more compact timetable, and compact internal Settings navigation. Existing functionality and API contracts are preserved. No individual browser scenarios are inferred. |
+| v1.0.0 — Final release | **Local release commit and annotated tag prepared.** | Publication to the configured private GitHub repository requires authenticated remote access; see the release report. |
 
 ## Audit finding gates
 
@@ -54,7 +55,7 @@ Milestones after A03 reflect the owner-approved product direction. Future number
 
 ## Current stopping point
 
-M10, M14, M15, M16 and M17 are released; owner-reported acceptance is recorded without inferred scenarios. M11–M13 remain deferred. M18.1 and M18.2 are complete; M18.3B is complete with limitations and cleanup verified. M18.3C/D are deferred. Essential M18.5 corrections are deployed; source failure-injection tests do not establish production runtime recovery behavior. M18.6 follows owner browser acceptance. VPS reboot testing is optional and is not a release gate. M19 remains deferred until the owner accepts the hardening release. Meal Tracker remains excluded.
+M10, M14–M19 are released and owner-accepted; acceptance is recorded without inferred browser scenarios. M11–M13 remain deferred. M18.3B is complete with documented limitations and cleanup verified; M18.3C/D remain deferred. VPS reboot testing is not a release requirement. Meal Tracker remains excluded.
 
 ## Milestone reporting
 

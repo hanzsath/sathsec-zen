@@ -1,0 +1,57 @@
+.module-page--settings { display: grid; gap: .75rem; }
+.module-page--settings > .ui-page-header { width: min(100%, 58rem); margin: 0 auto .15rem; }
+.settings-layout { display: grid; grid-template-columns: 12rem minmax(0, 1fr); align-items: start; gap: 1.5rem; width: min(100%, 58rem); margin: 0 auto; }
+.settings-nav { position: sticky; top: 1rem; display: grid; gap: .15rem; }
+.settings-nav button { display: flex; align-items: center; gap: .65rem; min-height: 2.45rem; padding: .5rem .65rem; border: 0; border-radius: .4rem; background: transparent; color: var(--color-text-muted); text-align: left; font: inherit; font-size: .82rem; cursor: pointer; }
+.settings-nav button:hover { background: rgb(232 228 221 / 4%); color: var(--color-text); }
+.settings-nav button.is-selected { background: var(--color-elevated); color: var(--color-text); }
+.settings-nav button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.settings-nav button svg { flex: 0 0 auto; color: var(--color-text-muted); }
+.settings-content { min-width: 0; max-width: 46rem; }
+.settings-group { display: grid; gap: .8rem; }
+.settings-group > header { margin: 0 0 .1rem; }
+.settings-group > header h2 { font-size: 1rem; font-weight: 620; }
+.settings-group > header p { margin-top: .2rem; color: var(--color-text-muted); font-size: .8rem; }
+.settings-account { display: flex; align-items: center; gap: .7rem; padding: .65rem 0 .85rem; border-bottom: 1px solid var(--color-border); }
+.settings-avatar { display: grid; width: 2.45rem; height: 2.45rem; flex: 0 0 2.45rem; place-items: center; border: 1px solid var(--color-border-strong); border-radius: 50%; background: var(--color-elevated); color: var(--color-text); font-size: .9rem; font-weight: 650; }
+.settings-account > span:last-child { display: grid; gap: .12rem; }.settings-account strong { font-size: .86rem; }.settings-account small { color: var(--color-text-muted); font-size: .75rem; }
+.settings-links { display: grid; }
+.settings-link { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr) auto; align-items: center; gap: .7rem; min-width: 0; min-height: 3.65rem; padding: .5rem .25rem; border: 0; border-bottom: 1px solid var(--color-border); border-radius: 0; background: transparent; color: var(--color-text-muted); }
+.settings-link:first-child { border-top: 1px solid var(--color-border); }
+.settings-link:hover { background: rgb(232 228 221 / 3%); color: var(--color-text); }
+.settings-link:focus-visible { position: relative; z-index: 1; outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.settings-link > span { display: grid; gap: .12rem; min-width: 0; }.settings-link strong { color: var(--color-text); font-size: .85rem; font-weight: 600; }.settings-link small { color: var(--color-text-muted); font-size: .75rem; }
+.settings-timezone { display: flex; align-items: center; gap: .7rem; min-height: 3.3rem; padding: .55rem .25rem; border-bottom: 1px solid var(--color-border); color: var(--color-text-muted); }
+.settings-timezone > span:nth-child(2) { display: grid; gap: .12rem; flex: 1; }.settings-timezone strong { color: var(--color-text); font-size: .82rem; }.settings-timezone small, .settings-readonly { color: var(--color-text-muted); font-size: .74rem; }.settings-readonly { white-space: nowrap; }
+.settings-content .privacy-security { gap: .7rem; }
+.settings-content .privacy-security__intro { display: none; }
+.settings-content .privacy-security__card { padding: .8rem 0; border: 0; border-top: 1px solid var(--color-border); border-radius: 0; background: transparent; }
+.settings-content .privacy-security__card:last-of-type { border-bottom: 1px solid var(--color-border); }
+.settings-content .privacy-security__card .ui-section-header { margin-bottom: .45rem; }
+.settings-content .privacy-session-list, .settings-content .privacy-login-list { gap: .25rem; margin-top: .45rem; }
+.settings-content .privacy-session { align-items: center; gap: .65rem; padding: .55rem .6rem; border-color: var(--color-border); border-radius: .4rem; background: var(--color-card); }
+.settings-content .privacy-session__icon { width: 1.8rem; height: 1.8rem; flex-basis: 1.8rem; border-radius: 50%; }
+.settings-content .privacy-session__details { gap: .16rem; }
+.settings-content .privacy-login-list li { gap: .55rem; padding: .48rem .2rem; }
+.settings-content .privacy-security__note { margin-top: .45rem; }
+.settings-content .privacy-password-form { grid-template-columns: 1fr; gap: .7rem; max-width: 30rem; }
+.settings-password-control { position: relative; display: flex; align-items: center; }
+.settings-password-control .ui-control { padding-right: 2.8rem; }
+.settings-password-toggle { position: absolute; right: .35rem; display: grid; width: 2rem; height: 2rem; place-items: center; border: 0; border-radius: .35rem; background: transparent; color: var(--color-text-muted); cursor: pointer; }
+.settings-password-toggle:hover { background: var(--color-elevated); color: var(--color-text); }.settings-password-toggle:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.module-page--settings .reminder-settings { margin: 0; scroll-margin-top: 1rem; }
+.module-page--settings .reminder-settings__card { display: block; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.module-page--settings .reminder-settings__icon { display: none; }
+.module-page--settings .reminder-settings__content { min-width: 0; width: 100%; }
+.module-page--settings .reminder-settings__content > h2 { display: none; }
+.module-page--settings .reminder-settings__content > p:first-of-type { margin: 0 0 .75rem; color: var(--color-text-muted); font-size: .8rem; }
+.module-page--settings .reminder-settings__preferences, .module-page--settings .reminder-settings__schedule, .module-page--settings .reminder-settings__history { padding: .75rem 0; border-top: 1px solid var(--color-border); }
+.module-page--settings .reminder-settings__preferences h3, .module-page--settings .reminder-settings__schedule h3, .module-page--settings .reminder-settings__history h3 { margin-bottom: .5rem; font-size: .85rem; font-weight: 600; }
+.module-page--settings .reminder-settings__grid { display: grid; grid-template-columns: 1fr; gap: 0; }
+.module-page--settings .reminder-settings__module { display: grid; grid-template-columns: minmax(0, 1fr) minmax(6.5rem, 8rem) auto; align-items: center; gap: .75rem; min-height: 3.45rem; padding: .45rem .25rem; border: 0; border-bottom: 1px solid var(--color-border); border-radius: 0; background: transparent; }
+.reminder-settings__module-copy { display: grid; gap: .12rem; }.reminder-settings__module-copy strong { font-size: .82rem; font-weight: 550; }.reminder-settings__module-copy small { color: var(--color-text-muted); font-size: .72rem; }
+.module-page--settings .reminder-settings__interval { display: flex; align-items: center; gap: .35rem; }.module-page--settings .reminder-settings__interval .ui-control { min-width: 0; min-height: 2.25rem; padding: .35rem .5rem; }.module-page--settings .reminder-settings__interval small { color: var(--color-text-muted); font-size: .72rem; }
+.module-page--settings .ui-toggle { background: var(--color-elevated); }.module-page--settings .ui-toggle[aria-checked="true"] { border-color: var(--color-success); background: var(--color-success); }.module-page--settings .ui-toggle[aria-checked="true"] span { background: #101010; }
+.module-page--settings .reminder-settings__quiet { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; margin: 0; }.module-page--settings .reminder-settings__quiet label { min-width: 0; gap: .3rem; font-size: .75rem; }.module-page--settings .reminder-settings__quiet input { width: 100%; min-width: 0; min-height: 2.35rem; padding: .4rem .5rem; font-size: .8rem; }
+.module-page--settings .reminder-settings__message { min-height: 1.3em; font-size: .76rem; }.module-page--settings .reminder-settings__history { margin-top: .15rem; }.module-page--settings .reminder-history { gap: 0; margin-top: .4rem; }.module-page--settings .reminder-history__item { align-items: center; padding: .55rem .2rem; border-bottom: 1px solid var(--color-border); }.module-page--settings .reminder-history__item p { font-size: .78rem; }.module-page--settings .reminder-history__item small { color: var(--color-text-muted); font-size: .72rem; }
+@media (max-width: 700px) { .settings-layout { grid-template-columns: 1fr; gap: .65rem; }.settings-nav { position: static; display: flex; gap: .15rem; overflow-x: auto; scrollbar-width: thin; }.settings-nav button { flex: 0 0 auto; min-height: 2.25rem; padding: .45rem .55rem; white-space: nowrap; }.settings-nav button svg { width: 14px; height: 14px; }.settings-content { max-width: none; }.module-page--settings .reminder-settings__quiet { grid-template-columns: 1fr; }.module-page--settings .reminder-settings__quiet label { max-width: 15rem; }.module-page--settings .reminder-settings__module { grid-template-columns: minmax(0, 1fr) minmax(5.5rem, 7rem) auto; gap: .45rem; } }

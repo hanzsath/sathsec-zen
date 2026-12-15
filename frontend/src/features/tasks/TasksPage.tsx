@@ -170,7 +170,7 @@ export function TasksPage() {
   const activeCategories = categories.filter((category) => category.active);
   const list = tasks.data;
 
-  function notify(message: string) { setToast(message); window.setTimeout(() => setToast(''), 3500); }
+  function notify(message: string) { setToast(message); }
   async function saveTask(input: TaskInput) {
     if (editing) await update.mutateAsync({ id: editing.id, values: { ...input, expectedUpdatedAt: editing.updatedAt } });
     else await create.mutateAsync(input);
@@ -213,7 +213,7 @@ export function TasksPage() {
         <StatCard label="Pending" value={String(summary.data.summary.pending)} detail="Still to do" icon={<ListTodo size={17} />} accent="tasks" />
         <StatCard label="Completed" value={String(summary.data.summary.completed)} detail="Finished tasks" icon={<CheckSquare size={17} />} accent="success" />
         <StatCard label="Overdue" value={String(summary.data.summary.overdue)} detail="Pending past deadline" icon={<CircleAlert size={17} />} accent="error" />
-        <StatCard label="Due today" value={String(summary.data.summary.dueToday)} detail="Pending by today" icon={<Check size={17} />} accent="water" />
+        <StatCard label="Due today" value={String(summary.data.summary.dueToday)} detail="Pending by today" icon={<Check size={17} />} accent="tasks" />
       </>}
     </section>
 

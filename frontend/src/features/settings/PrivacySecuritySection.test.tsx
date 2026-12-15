@@ -17,9 +17,9 @@ const loginRows = [
   { id: 'event-2', eventType: 'LOGIN_FAILED', occurredAt: '2026-12-13T03:00:00.000Z', browser: 'Unknown browser', operatingSystem: 'Unknown operating system' },
 ];
 
-function renderSection() {
+function renderSection(mode: 'all' | 'security' | 'password' = 'all') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(<QueryClientProvider client={client}><MemoryRouter><PrivacySecuritySection /></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><MemoryRouter><PrivacySecuritySection mode={mode} /></MemoryRouter></QueryClientProvider>);
 }
 
 describe('Privacy & Security settings', () => {
@@ -91,5 +91,16 @@ describe('Privacy & Security settings', () => {
     await waitFor(() => expect(mocks.apiRequest).toHaveBeenCalledWith('/auth/password/change', expect.objectContaining({ method: 'POST' })));
     expect(loggedOut).toHaveBeenCalled();
     window.removeEventListener('zen:unauthorized', loggedOut);
+  });
+
+  it('keeps password visibility controls accessible without changing the existing form behavior', async () => {
+    const user = userEvent.setup();
+    renderSection('password');
+    const current = screen.getByLabelText('Current password') as HTMLInputElement;
+    expect(current.type).toBe('password');
+    await user.click(screen.getByRole('button', { name: 'Show current password' }));
+    expect(current.type).toBe('text');
+    expect(screen.getByRole('button', { name: 'Hide current password' })).toBeTruthy();
+    expect(mocks.apiRequest).not.toHaveBeenCalledWith('/auth/sessions');
   });
 });

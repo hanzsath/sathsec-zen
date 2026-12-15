@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
-import { AlertCircle, ArrowLeft, ArrowRight, CalendarDays, Clock3, Plus, RotateCcw, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, CalendarDays, Clock3, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { ApiError } from '../../services/api';
 import { Badge, Button, Card, Checkbox, ConfirmDialog, EmptyState, ErrorState, IconButton, Input, Modal, PageHeader, Select, Skeleton, Tabs, Textarea, Toast } from '../../components/ui/ui';
 import { ACTIVITY_COLORS, fetchActivity, WEEKDAYS, type Activity, type ActivityColor, type ActivityInput, type ExecutionOccurrence, type IsoWeekday, type Occurrence } from './timetable-api';
@@ -22,6 +22,7 @@ function isoWeekday(date: string): IsoWeekday {
   return (value === 0 ? 7 : value) as IsoWeekday;
 }
 function minutes(time: string): number { const [hour, minute] = time.split(':').map(Number); return hour! * 60 + minute!; }
+const timelineMinuteHeight = 0.75;
 function formatDate(date: string, timezone: string, options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) {
   void timezone;
   return new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' }).format(new Date(`${date}T12:00:00.000Z`));
@@ -115,24 +116,25 @@ function ActivityForm({ activity, categories, onClose, onSubmit, loading, error 
   </Modal>;
 }
 
-function ScheduleBlock({ activity, onEdit, disabled = false }: { activity: Occurrence; onEdit: (id: string) => void; disabled?: boolean }) {
-  const style = { '--activity-color': activity.color, top: `${minutes(activity.startTime)}px`, height: `${minutes(activity.endTime) - minutes(activity.startTime)}px` } as CSSProperties;
+function ScheduleBlock({ activity, onEdit, disabled = false, startHour = 0 }: { activity: Occurrence; onEdit: (id: string) => void; disabled?: boolean; startHour?: number }) {
+  const style = { '--activity-color': activity.color, top: `${(minutes(activity.startTime) - startHour * 60) * timelineMinuteHeight}px`, height: `${(minutes(activity.endTime) - minutes(activity.startTime)) * timelineMinuteHeight}px` } as CSSProperties;
   const archived = disabled || activity.archived === true;
   return <button type="button" disabled={archived} aria-label={`${activity.title}, ${activity.startTime} to ${activity.endTime}${archived ? ', archived historical activity' : ''}`} className={`timetable-block${archived ? ' timetable-block--disabled' : ''}`} style={style} onClick={() => onEdit(activity.id)} title={`${activity.startTime}–${activity.endTime}: ${activity.title}${archived ? ' (archived historical activity)' : ''}`}>
     <strong>{activity.title}</strong><span>{activity.startTime}–{activity.endTime}</span>{activity.category && <small>{activity.category.name}</small>}
   </button>;
 }
 
-function WeeklyGrid({ days, today, localTime, onEdit }: { days: Array<{ date: string; weekday: IsoWeekday; activities: Occurrence[] }>; today: string; localTime?: string; onEdit: (id: string) => void }) {
+function WeeklyGrid({ days, today, localTime, onEdit, startHour }: { days: Array<{ date: string; weekday: IsoWeekday; activities: Occurrence[] }>; today: string; localTime?: string; onEdit: (id: string) => void; startHour: number }) {
+  const hours = 24 - startHour;
   return <div className="timetable-grid-scroll" role="region" aria-label="Weekly schedule. Scroll horizontally and vertically to review all days and hours." tabIndex={0}>
     <div className="timetable-week-grid">
       <div className="timetable-time-heading" />
       {days.map((day) => <div className={`timetable-day-heading${day.date === today ? ' is-today' : ''}`} key={day.date}><span>{WEEKDAYS[day.weekday - 1]!.short}</span><strong>{day.date.slice(8, 10)}</strong></div>)}
-      <div className="timetable-time-rail">{Array.from({ length: 24 }, (_, hour) => <span key={hour} style={{ top: `${hour * 60}px` }}>{`${String(hour).padStart(2, '0')}:00`}</span>)}</div>
-      {days.map((day) => <div className={`timetable-day-track${day.date === today ? ' is-today' : ''}`} key={day.date}>
-        {Array.from({ length: 24 }, (_, hour) => <span className="timetable-hour-line" key={hour} style={{ top: `${hour * 60}px` }} />)}
-        {day.activities.map((activity) => <ScheduleBlock key={`${activity.id}-${day.date}`} activity={activity} onEdit={onEdit} />)}
-        {day.date === today && localTime && <span className="timetable-now-line" aria-label="Current local time" style={{ top: `${minutes(localTime)}px` }} />}
+      <div className="timetable-time-rail" style={{ height: `${hours * 45}px` }}>{Array.from({ length: hours + 1 }, (_, index) => <span key={index} style={{ top: `${index * 45}px` }}>{`${String(startHour + index).padStart(2, '0')}:00`}</span>)}</div>
+      {days.map((day) => <div className={`timetable-day-track${day.date === today ? ' is-today' : ''}`} key={day.date} style={{ height: `${hours * 45}px` }}>
+        {Array.from({ length: hours + 1 }, (_, index) => <span className="timetable-hour-line" key={index} style={{ top: `${index * 45}px` }} />)}
+        {day.activities.filter((activity) => minutes(activity.endTime) > startHour * 60).map((activity) => <ScheduleBlock key={`${activity.id}-${day.date}`} activity={activity} onEdit={onEdit} startHour={startHour} />)}
+        {day.date === today && localTime && minutes(localTime) >= startHour * 60 && <span className="timetable-now-line" aria-label="Current local time" style={{ top: `${(minutes(localTime) - startHour * 60) * timelineMinuteHeight}px` }} />}
       </div>)}
     </div>
   </div>;
@@ -159,7 +161,7 @@ function ActivityManager({ activities, onEdit, onToggle, onDelete, pendingId, lo
   return <div className="timetable-activity-list">{activities.map((activity) => <Card key={activity.id} className={`timetable-activity-row${activity.enabled ? '' : ' is-disabled'}${activity.archived ? ' is-archived' : ''}`} style={{ '--activity-color': activity.color } as CSSProperties}>
     <span className="timetable-activity-row__swatch" aria-hidden="true" />
     <div className="timetable-activity-row__copy"><div><h3>{activity.title}</h3>{activity.archived ? <Badge tone="neutral">Archived · read-only</Badge> : <Badge tone={activity.enabled ? 'success' : 'neutral'}>{activity.enabled ? 'Enabled' : 'Disabled'}</Badge>}</div><p>{activity.weekdays.map((day) => WEEKDAYS[day - 1]!.short).join(', ')} · {activity.startTime}–{activity.endTime}{activity.category ? ` · ${activity.category.name}` : ''}</p></div>
-    {!activity.archived && <div className="timetable-activity-row__actions"><Button variant="ghost" onClick={() => onToggle(activity)} loading={pendingId === activity.id}>{activity.enabled ? 'Disable' : 'Enable'}</Button><Button variant="ghost" onClick={() => onEdit(activity)} loading={loadingEditId === activity.id}>Edit</Button><IconButton label={`Delete ${activity.title} from the timetable`} onClick={() => onDelete(activity)}><X size={17} aria-hidden="true" /></IconButton></div>}
+    {!activity.archived && <div className="timetable-activity-row__actions"><Button variant="ghost" onClick={() => onToggle(activity)} loading={pendingId === activity.id}>{activity.enabled ? 'Disable' : 'Enable'}</Button><IconButton label={`Edit ${activity.title}`} disabled={loadingEditId === activity.id} onClick={() => onEdit(activity)}><Pencil size={16} aria-hidden="true" /></IconButton><IconButton label={`Delete ${activity.title} from the timetable`} onClick={() => onDelete(activity)}><Trash2 size={16} aria-hidden="true" /></IconButton></div>}
   </Card>)}</div>;
 }
 
@@ -167,6 +169,7 @@ export function TimetablePage() {
   const [date, setDate] = useState(() => localDate());
   const [dateTouched, setDateTouched] = useState(false);
   const [view, setView] = useState<'week' | 'day'>('week');
+  const [fullDay, setFullDay] = useState(false);
   const [categoryId, setCategoryId] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Activity | null>(null);
@@ -188,6 +191,8 @@ export function TimetablePage() {
     if (!dateTouched && current.data?.date) setDate(current.data.date);
   }, [current.data?.date, dateTouched]);
   const selectedDay = view === 'day' ? timetable.data?.day : timetable.data?.days?.find((day) => day.date === date);
+  const earliestActivityHour = (timetable.data?.days ?? []).flatMap((day) => day.activities).filter((activity) => minutes(activity.endTime) > 0 && minutes(activity.startTime) < 360).reduce((earliest, activity) => Math.min(earliest, Math.floor(minutes(activity.startTime) / 60)), 6);
+  const gridStartHour = fullDay ? 0 : earliestActivityHour;
   const pageError = timetable.isError || summary.isError || categories.isError;
   const activeCurrentDate = current.data?.date ?? localDate(timetable.data?.timezone);
   async function openEdit(id: string) {
@@ -270,7 +275,7 @@ export function TimetablePage() {
     {pageError ? <ErrorState title="Your timetable could not be loaded" description="Check your connection and retry." onRetry={() => { void timetable.refetch(); void summary.refetch(); void categories.refetch(); }} /> : timetable.isPending ? <Card className="timetable-loading"><Skeleton label="Loading timetable" /></Card> : timetable.data && <>
       {timetable.data.activities.length === 0 && view === 'week' ? <Card className="timetable-empty"><EmptyState title="Your week is open" description="Create a recurring activity to start shaping a weekly rhythm." icon={<CalendarDays size={20} aria-hidden="true" />} /></Card> : view === 'week' && timetable.data.days ? <>
         <div className="timetable-grid-heading"><h2>Weekly rhythm</h2><span>Times shown in {timetable.data.timezone}</span></div>
-        <WeeklyGrid days={timetable.data.days} today={activeCurrentDate} localTime={current.data?.localTime} onEdit={openEdit} />
+        <div className="timetable-week-view"><div className="timetable-week-view__controls"><span>{gridStartHour === 0 ? 'Full 24-hour view' : `Showing ${String(gridStartHour).padStart(2, '0')}:00–24:00`}</span><Button variant="secondary" onClick={() => setFullDay((value) => !value)}>{fullDay ? 'Show daytime' : 'Full 24 hours'}</Button></div><WeeklyGrid days={timetable.data.days} today={activeCurrentDate} localTime={current.data?.localTime} onEdit={openEdit} startHour={gridStartHour} /></div>
       </> : selectedDay && <>
         <div className="timetable-grid-heading"><h2>Daily agenda</h2><span>{WEEKDAYS[selectedDay.weekday - 1]!.label} · {timetable.data.timezone}</span></div>
         <div className="timetable-day-picker">{WEEKDAYS.map((weekday) => <Button key={weekday.value} variant={weekday.value === selectedDay.weekday ? 'primary' : 'ghost'} onClick={() => changeDate(dateOffset(date, weekday.value - isoWeekday(date)))}>{weekday.label}</Button>)}</div>
@@ -290,6 +295,6 @@ export function TimetablePage() {
     <p className="timetable-time-note"><Clock3 size={15} aria-hidden="true" />Dates and recurring times use fixed Asia/Colombo time. Actual sessions may cross midnight.</p>
     {showForm && <ActivityForm activity={editing} categories={categories.data?.items ?? []} onClose={closeForm} onSubmit={save} loading={pendingMutation} error={mutationError} />}
     <ConfirmDialog open={!!deleting} title="Delete this activity?" description="It will be removed from your timetable. Its historical schedule information will be preserved." confirmLabel="Delete activity" danger onClose={() => setDeleting(null)} onConfirm={confirmDelete} />
-    {notice && <Toast message={notice} onDismiss={() => setNotice('')} />}
+    {notice && <Toast message={notice} tone={/could not|failed|expired|unavailable|overlap|retry/i.test(notice) ? 'error' : 'success'} persistent={/could not|failed|expired|unavailable|overlap|retry/i.test(notice)} onDismiss={() => setNotice('')} />}
   </div>;
 }

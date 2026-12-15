@@ -1,8 +1,9 @@
-.training-page { display: grid; gap: var(--space-5); min-width: 0; --training-orange: var(--color-text-muted); --training-teal: var(--color-text-muted); }
+.training-page { display: grid; gap: var(--space-4); min-width: 0; --training-orange: var(--color-text-muted); --training-teal: var(--color-text-muted); }
+.training-page > .ui-page-header { margin-bottom: var(--space-2); }
 .training-zone { color: var(--color-text-muted); font-size: var(--font-size-sm); }
 .training-overview, .training-columns { display: grid; gap: var(--space-4); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .training-overview { grid-template-columns: 1fr; }
-.training-welcome { display: flex; justify-content: space-between; align-items: center; gap: var(--space-5); padding: clamp(1.25rem, 3vw, 2rem); overflow: hidden; }
+.training-welcome { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); padding: clamp(.9rem, 2vw, 1.25rem); overflow: hidden; }
 .training-welcome h2 { margin: .35rem 0; font-size: clamp(1.35rem, 3vw, 2rem); }
 .training-welcome p { max-width: 38rem; color: var(--color-text-muted); }
 .training-kicker { color: var(--color-text-muted); font-size: .75rem; letter-spacing: .08em; }
@@ -14,7 +15,7 @@
 .training-stat-grid strong, .training-progress-grid strong { font-size: var(--font-size-xl); font-variant-numeric: tabular-nums; }
 .training-stat-grid small, .training-progress-grid small { color: var(--color-text-muted); }
 .training-page h2 { margin-top: 0; }
-.training-columns > .card { min-width: 0; padding: var(--space-5); }
+.training-columns > .card { min-width: 0; padding: var(--space-4); }
 .training-form { display: grid; gap: var(--space-3); }
 .training-form--inline { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
 .training-field { display: grid; gap: .4rem; color: var(--color-text-muted); font-size: var(--font-size-sm); }
@@ -29,7 +30,7 @@
 .training-library li > div:first-child, .training-list li > * { min-width: 0; }
 .training-library strong, .training-library span, .training-library small { display: block; }
 .training-library span, .training-library small, .training-list time { color: var(--color-text-muted); font-size: var(--font-size-sm); }
-.training-library a { color: var(--color-water); font-size: var(--font-size-sm); }
+.training-library a { color: var(--color-text); font-size: var(--font-size-sm); text-decoration: underline; text-underline-offset: 3px; }
 .training-library .is-archived { opacity: .7; }
 .training-warning { color: var(--color-warning) !important; }
 .training-type, .training-status { display: inline-flex; width: fit-content; border-radius: 999px; padding: .2rem .55rem; background: var(--color-surface-raised); color: var(--color-text-muted); font-size: .72rem; }
