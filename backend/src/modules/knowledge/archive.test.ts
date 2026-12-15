@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
-import { readVaultZip, createPortableZip, portablePath } from './archive.js';
+import { readVaultZip, createPortableZip, portablePath, MAX_ARCHIVE_FILES, MAX_EXPANDED_BYTES } from './archive.js';
 
 describe('Knowledge archive handling', () => {
   it('reads Unicode Markdown and ignores hidden Obsidian metadata', () => {
@@ -21,5 +21,11 @@ describe('Knowledge archive handling', () => {
     const result = readVaultZip(exported);
     expect(result.articles[0]?.content).toContain('සිංහල');
     expect(result.images.map((image) => image.path)).toEqual(['attachments/photo.png']);
+  });
+
+  it('rejects export input above the file-count and expanded-size limits before compression', () => {
+    const tooManyFiles = Object.fromEntries(Array.from({ length: MAX_ARCHIVE_FILES + 1 }, (_, index) => [`${index}.md`, 'x']));
+    expect(() => createPortableZip(tooManyFiles)).toThrow(/500-file limit/i);
+    expect(() => createPortableZip({ 'large.bin': new Uint8Array(MAX_EXPANDED_BYTES + 1) })).toThrow(/20 MB expanded-size limit/i);
   });
 });

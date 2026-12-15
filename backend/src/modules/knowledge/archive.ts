@@ -58,7 +58,15 @@ export function readVaultZip(bytes: Uint8Array): VaultFiles {
 }
 export function createPortableZip(files: Record<string, Uint8Array | string>): Uint8Array {
   const archive: Zippable = {};
-  for (const [path, value] of Object.entries(files)) archive[path] = typeof value === 'string' ? strToU8(value) : value;
+  let expandedBytes = 0;
+  let fileCount = 0;
+  for (const [path, value] of Object.entries(files)) {
+    fileCount += 1;
+    if (fileCount > MAX_ARCHIVE_FILES) throw new HttpError(413, 'KNOWLEDGE_EXPORT_FILE_COUNT', 'The exported library exceeds the 500-file limit.');
+    expandedBytes += typeof value === 'string' ? Buffer.byteLength(value, 'utf8') : value.byteLength;
+    if (expandedBytes > MAX_EXPANDED_BYTES) throw new HttpError(413, 'KNOWLEDGE_EXPORT_SIZE', 'The exported library exceeds the 20 MB expanded-size limit.');
+    archive[path] = typeof value === 'string' ? strToU8(value) : value;
+  }
   const result = zipSync(archive, { level: 6 });
   if (result.byteLength > MAX_ARCHIVE_BYTES) throw new HttpError(413, 'KNOWLEDGE_EXPORT_SIZE', 'The exported library exceeds the 25 MB download limit.');
   return result;

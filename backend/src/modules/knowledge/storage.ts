@@ -7,6 +7,7 @@ import { env } from '../../config/env.js';
 import { HttpError } from '../../middleware/errors.js';
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_PNG_RASTER_BYTES = 32 * 1024 * 1024;
 export type SupportedImageType = 'image/jpeg' | 'image/png' | 'image/webp';
 export interface StoredImage { storageKey: string; mediaType: SupportedImageType; byteSize: number; sha256: string; originalName: string; }
 
@@ -47,7 +48,7 @@ function validPng(bytes: Uint8Array): boolean {
         rasterBytes += rowLength * passHeight;
         scanlines.push({ rowLength, count: passHeight });
       }
-      if (rasterBytes > 128 * 1024 * 1024) return false;
+      if (rasterBytes > MAX_PNG_RASTER_BYTES) return false;
       first = false;
     } else if (type === 'IHDR') return false;
     if (type === 'IDAT') { sawData = true; compressed.push(Buffer.from(bytes.slice(dataOffset, end))); }

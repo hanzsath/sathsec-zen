@@ -25,6 +25,20 @@ describe('Knowledge image validation', () => {
     expect(() => validateImage(new TextEncoder().encode('<svg/>'), 'image/svg+xml')).toThrow(/valid JPEG, PNG and WebP/i);
     expect(() => validateImage(png, 'image/png', 10)).toThrow(/upload limit/i);
   });
+  it('rejects PNGs whose decoded raster would exceed the decompression budget', () => {
+    const large = Uint8Array.from(png);
+    const view = new DataView(large.buffer, large.byteOffset, large.byteLength);
+    view.setUint32(16, 3000);
+    view.setUint32(20, 3000);
+    let crc = 0xffffffff;
+    for (let index = 12; index < 29; index += 1) {
+      crc ^= large[index]!;
+      for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+    }
+    view.setUint32(29, (crc ^ 0xffffffff) >>> 0);
+    expect(detectImageType(large)).toBeNull();
+    expect(() => validateImage(large, 'image/png')).toThrow(/valid JPEG, PNG and WebP/i);
+  });
   it('requires pre-provisioned private storage and never creates an ephemeral fallback', async () => {
     const root = await mkdtemp(join(tmpdir(), 'zen-knowledge-storage-test-'));
     const missing = join(root, 'not-mounted');

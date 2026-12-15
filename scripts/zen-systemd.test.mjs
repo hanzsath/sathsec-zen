@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import test from 'node:test';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname);
@@ -95,6 +95,14 @@ fi
 exit "\${ZEN_TEST_SYSTEMCTL_EXIT:-0}"
 `;
 
+const fakeCurl = `#!/usr/bin/env bash
+set -eu
+printf '%s\\n' "$*" >> "$ZEN_TEST_CURL_LOG"
+status="\${ZEN_TEST_LIVENESS_STATUS:-200}"
+printf '%s' "$status"
+[[ "$status" == 200 ]]
+`;
+
 async function fixture(t, options = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'zen-systemd-test-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -102,13 +110,16 @@ async function fixture(t, options = {}) {
   await import('node:fs/promises').then(({ mkdir }) => mkdir(bin));
   const podman = path.join(bin, 'podman');
   const systemctl = path.join(bin, 'systemctl');
+  const curl = path.join(bin, 'curl');
   const log = path.join(dir, 'podman.log');
   const systemctlLog = path.join(dir, 'systemctl.log');
+  const curlLog = path.join(dir, 'curl.log');
   const runtime = path.join(dir, 'runtime');
   const attachPid = path.join(dir, 'attach.pid');
   await import('node:fs/promises').then(({ mkdir }) => mkdir(runtime));
   await writeFile(podman, fakePodman, { mode: 0o700 });
   await writeFile(systemctl, fakeSystemctl, { mode: 0o700 });
+  await writeFile(curl, fakeCurl, { mode: 0o700 });
   await chmod(podman, 0o700);
   await chmod(systemctl, 0o700);
   const env = {
@@ -116,6 +127,7 @@ async function fixture(t, options = {}) {
     PATH: `${bin}:${process.env.PATH}`,
     ZEN_TEST_PODMAN_LOG: log,
     ZEN_TEST_SYSTEMCTL_LOG: systemctlLog,
+    ZEN_TEST_CURL_LOG: curlLog,
     ZEN_TEST_ATTACH_PID: attachPid,
     ZEN_TEST_MAINTENANCE_FILE: path.join(runtime, 'maintenance'),
     XDG_RUNTIME_DIR: runtime,
@@ -130,6 +142,9 @@ async function fixture(t, options = {}) {
     },
     systemctlLog: async () => {
       try { return await readFile(systemctlLog, 'utf8'); } catch { return ''; }
+    },
+    curlLog: async () => {
+      try { return await readFile(curlLog, 'utf8'); } catch { return ''; }
     },
     inhibitFile: path.join(runtime, 'sathsec-zen-api.inhibit'),
     run: (script, args = []) => spawnSync('/bin/bash', [script, ...args], { cwd: root, env, encoding: 'utf8', timeout: 10_000 }),
@@ -157,6 +172,39 @@ test('API startup reuses the existing stopped container after DB readiness', asy
   const result = f.run(supervisor, ['api']);
   assert.equal(result.status, 0, result.stderr);
   assert.match(await f.log(), /start --attach --sig-proxy=false sathsec-zen-api/);
+});
+
+test('running unhealthy API is stopped after bounded liveness failures for systemd to recover', async (t) => {
+  const f = await fixture(t, {
+    ZEN_TEST_DB_STATE: 'running', ZEN_TEST_DB_HEALTH: 'healthy', ZEN_TEST_API_STATE: 'running',
+    ZEN_TEST_ATTACH_MODE: 'wait', ZEN_TEST_LIVENESS_STATUS: '503',
+    ZEN_API_HEALTH_STARTUP_GRACE_SECONDS: '0', ZEN_API_HEALTH_CHECK_INTERVAL_SECONDS: '1', ZEN_API_HEALTH_FAILURE_LIMIT: '2',
+  });
+  const result = f.run(supervisor, ['api']);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /2 consecutive checks/);
+  assert.equal((await f.curlLog()).trim().split('\n').length, 2);
+  assert.match(await f.log(), /attach --no-stdin --sig-proxy=false sathsec-zen-api/);
+  assert.match(await f.log(), /stop --time 20 sathsec-zen-api/);
+  assert.doesNotMatch(await f.log(), /run .*sathsec-zen-api|create .*sathsec-zen-api/);
+});
+
+test('database supervisor treats a deliberate TERM as a clean shutdown', async (t) => {
+  const f = await fixture(t, { ZEN_TEST_DB_STATE: 'running', ZEN_TEST_ATTACH_MODE: 'wait' });
+  const child = spawn('/bin/bash', [supervisor, 'db'], { cwd: root, env: f.env, stdio: 'ignore' });
+  t.after(() => { if (!child.killed) child.kill('SIGKILL'); });
+  const deadline = Date.now() + 3_000;
+  while (Date.now() < deadline) {
+    try { await stat(f.env.ZEN_TEST_ATTACH_PID); break; } catch { await new Promise((resolve) => setTimeout(resolve, 25)); }
+  }
+  await stat(f.env.ZEN_TEST_ATTACH_PID);
+  child.kill('SIGTERM');
+  f.run(stop, ['db']);
+  const exit = await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('supervisor did not exit after deliberate stop')), 7_000);
+    child.once('exit', (code, signal) => { clearTimeout(timeout); resolve({ code, signal }); });
+  });
+  assert.deepEqual(exit, { code: 0, signal: null });
 });
 
 test('missing containers and unexpected mounts fail closed', async (t) => {

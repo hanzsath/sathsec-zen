@@ -59,6 +59,7 @@ policy="$(podman inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$contain
 }
 state="$(podman inspect --format '{{.State.Status}}' "$container")"
 if [[ "$role" == db ]]; then
+  SECONDS=0
   if [[ "$state" == running ]]; then
     podman attach --no-stdin --sig-proxy=false "$container" &
   elif [[ "$state" == created || "$state" == exited || "$state" == stopped ]]; then
@@ -74,13 +75,14 @@ if [[ "$role" == db ]]; then
   health_seen=0
   unhealthy_checks=0
 
-  while kill -0 "$attach_pid" 2>/dev/null; do
+  while kill -0 "$attach_pid" 2>/dev/null && jobs -pr | grep -Fxq "$attach_pid"; do
     if ((stopping)); then
       set +e
       wait "$attach_pid"
-      attach_status=$?
       set -e
-      exit "$attach_status"
+      # systemd deliberately stops the attached client at the same time as
+      # this supervisor. Do not report that expected signal as a DB failure.
+      exit 0
     fi
 
     current_state="$(podman inspect --format '{{.State.Status}}' "$container" 2>/dev/null || true)"
@@ -128,6 +130,12 @@ if [[ "$role" == db ]]; then
     sleep 5
   done
 
+  if ((stopping)); then
+    set +e
+    wait "$attach_pid"
+    set -e
+    exit 0
+  fi
   set +e
   wait "$attach_pid"
   attach_status=$?
@@ -135,15 +143,74 @@ if [[ "$role" == db ]]; then
   exit "$attach_status"
 fi
 
+health_grace="${ZEN_API_HEALTH_STARTUP_GRACE_SECONDS:-30}"
+health_interval="${ZEN_API_HEALTH_CHECK_INTERVAL_SECONDS:-5}"
+health_failure_limit="${ZEN_API_HEALTH_FAILURE_LIMIT:-3}"
+[[ "$health_grace" =~ ^[0-9]{1,3}$ ]] && ((10#$health_grace <= 300)) || { echo 'API health startup grace must be between 0 and 300 seconds.' >&2; exit 64; }
+[[ "$health_interval" =~ ^[0-9]{1,2}$ ]] && ((10#$health_interval >= 1 && 10#$health_interval <= 60)) || { echo 'API health interval must be between 1 and 60 seconds.' >&2; exit 64; }
+[[ "$health_failure_limit" =~ ^[0-9]{1,2}$ ]] && ((10#$health_failure_limit >= 1 && 10#$health_failure_limit <= 10)) || { echo 'API health failure limit must be between 1 and 10.' >&2; exit 64; }
+
+SECONDS=0
 case "$state" in
   running)
-    exec podman attach --no-stdin --sig-proxy=false "$container"
+    podman attach --no-stdin --sig-proxy=false "$container" &
     ;;
   created|exited|stopped)
-    exec podman start --attach --sig-proxy=false "$container"
+    podman start --attach --sig-proxy=false "$container" &
     ;;
   *)
     echo "Cannot supervise $container in state '$state'." >&2
     exit 1
     ;;
 esac
+attach_pid=$!
+stopping=0
+trap 'stopping=1' TERM INT
+started_at=$SECONDS
+failed_probes=0
+
+while kill -0 "$attach_pid" 2>/dev/null && jobs -pr | grep -Fxq "$attach_pid"; do
+  if ((stopping)); then
+    set +e
+    wait "$attach_pid"
+    set -e
+    exit 0
+  fi
+  api_state="$(podman inspect --format '{{.State.Status}}' "$container" 2>/dev/null || true)"
+  [[ "$api_state" == running ]] || break
+  if ((SECONDS - started_at >= health_grace)); then
+    # Do not restart the API for a database outage. The DB unit's recovery
+    # hook queues the normal API restart after PostgreSQL is healthy again.
+    if zen_require_db_healthy >/dev/null 2>&1; then
+      live_status="$(curl --connect-timeout 2 --max-time 4 --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:4310/api/v1/health/live 2>/dev/null || true)"
+      if [[ "$live_status" == 200 ]]; then
+        failed_probes=0
+      else
+        failed_probes=$((failed_probes + 1))
+        if ((failed_probes >= health_failure_limit)); then
+          echo "API liveness failed ${failed_probes} consecutive checks while PostgreSQL was healthy; stopping the existing container for bounded systemd recovery." >&2
+          podman stop --time 20 "$container" >/dev/null || true
+          set +e
+          wait "$attach_pid"
+          set -e
+          exit 1
+        fi
+      fi
+    else
+      failed_probes=0
+    fi
+  fi
+  sleep "$health_interval"
+done
+
+if ((stopping)); then
+  set +e
+  wait "$attach_pid"
+  set -e
+  exit 0
+fi
+set +e
+wait "$attach_pid"
+attach_status=$?
+set -e
+exit "$attach_status"

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../db/prisma.js';
 import { HttpError } from '../../middleware/errors.js';
+import { MAX_ARCHIVE_FILES, MAX_EXPANDED_BYTES } from './archive.js';
 import { articleTitleFromPath, extractFrontmatterTags, extractImageReferences, extractRelativeMarkdownLinks, extractWikiLinks, normalizeImportPath, replaceMarkdownImageReference, resolveVaultArticlePath, resolveVaultImagePath } from './markdown.js';
 import { env } from '../../config/env.js';
 import { detectImageType, removeStoredImage, writeImage } from './storage.js';
@@ -76,6 +77,10 @@ const articleInclude = {
   incomingLinks: { include: { source: { select: { id: true, title: true, archivedAt: true } } } },
   attachments: { select: { id: true, originalName: true, mediaType: true, byteSize: true, sha256: true, createdAt: true }, orderBy: { createdAt: 'asc' as const } },
 };
+const exportArticleInclude = {
+  tags: { include: { tag: { select: { id: true, name: true } } }, orderBy: { tag: { name: 'asc' as const } } },
+  attachments: { select: { id: true, originalName: true, mediaType: true, byteSize: true, sha256: true, createdAt: true }, orderBy: { createdAt: 'asc' as const } },
+} satisfies Prisma.KnowledgeArticleInclude;
 
 interface SearchCursor { exact: number; prefix: number; rank: number; updatedAt: string; id: string; }
 function decodeSearchCursor(token: string): SearchCursor {
@@ -178,8 +183,8 @@ export async function restoreRevision(accountId: string, articleId: string, revi
     categoryId: revision.categoryId, tags, changeNote: `Restored from revision ${revision.revision}`,
   });
 }
-export async function listCategories(accountId: string) {
-  return prisma.knowledgeCategory.findMany({ where: { accountId }, include: { _count: { select: { articles: true, children: true } } }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
+export async function listCategories(accountId: string, take?: number) {
+  return prisma.knowledgeCategory.findMany({ where: { accountId }, ...(take ? { take } : {}), include: { _count: { select: { articles: true, children: true } } }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] });
 }
 export async function createCategory(accountId: string, input: { name: string; parentId?: string | null; sortOrder: number }) {
   return prisma.$transaction(async (tx) => {
@@ -410,7 +415,8 @@ export async function commitImport(accountId: string, files: Array<{ path: strin
 export async function exportArticles(accountId: string, options: { articleIds?: string[]; categoryId?: string; includeArchived: 'true' | 'false' }) {
   let categoryIds: string[] | undefined;
   if (options.categoryId) {
-    const categories = await prisma.knowledgeCategory.findMany({ where: { accountId }, select: { id: true, parentId: true } });
+    const categories = await prisma.knowledgeCategory.findMany({ where: { accountId }, select: { id: true, parentId: true }, take: MAX_ARCHIVE_FILES + 1 });
+    if (categories.length > MAX_ARCHIVE_FILES) throw new HttpError(413, 'KNOWLEDGE_EXPORT_CATEGORY_COUNT', 'The selected export has too many categories to package safely.');
     if (!categories.some((category) => category.id === options.categoryId)) throw missing();
     const seen = new Set([options.categoryId]);
     const queue = [options.categoryId];
@@ -420,7 +426,28 @@ export async function exportArticles(accountId: string, options: { articleIds?: 
     }
     categoryIds = [...seen];
   }
-  return prisma.knowledgeArticle.findMany({ where: { accountId, archivedAt: options.includeArchived === 'true' ? undefined : null, ...(options.articleIds ? { id: { in: options.articleIds } } : {}), ...(categoryIds ? { categoryId: { in: categoryIds } } : {}) }, include: articleInclude, orderBy: [{ sourcePath: 'asc' }, { title: 'asc' }] });
+  const where = { accountId, archivedAt: options.includeArchived === 'true' ? undefined : null, ...(options.articleIds ? { id: { in: options.articleIds } } : {}), ...(categoryIds ? { categoryId: { in: categoryIds } } : {}) };
+  const articles: Prisma.KnowledgeArticleGetPayload<{ include: typeof exportArticleInclude }>[] = [];
+  let cursorId: string | undefined;
+  let files = 0;
+  let expandedBytes = 0;
+  const batchSize = 20;
+  while (true) {
+    const batch = await prisma.knowledgeArticle.findMany({
+      where, include: exportArticleInclude, orderBy: [{ sourcePath: 'asc' }, { title: 'asc' }, { id: 'asc' }], take: batchSize,
+      ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+    });
+    for (const article of batch) {
+      files += 1 + article.attachments.length;
+      expandedBytes += Buffer.byteLength(article.title + article.markdownBody, 'utf8') + article.attachments.reduce((sum, attachment) => sum + attachment.byteSize, 0);
+      if (files > MAX_ARCHIVE_FILES) throw new HttpError(413, 'KNOWLEDGE_EXPORT_FILE_COUNT', 'The selected export exceeds the 500-file limit.');
+      if (expandedBytes > MAX_EXPANDED_BYTES) throw new HttpError(413, 'KNOWLEDGE_EXPORT_SIZE', 'The selected export exceeds the 20 MB expanded-size limit.');
+      articles.push(article);
+    }
+    if (batch.length < batchSize) break;
+    cursorId = batch.at(-1)!.id;
+  }
+  return articles;
 }
 export function importFileHash(content: Uint8Array): string { return createHash('sha256').update(content).digest('hex'); }
 export function newKnowledgeId(): string { return randomUUID(); }

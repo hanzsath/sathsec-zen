@@ -90,7 +90,8 @@ knowledgeRouter.post('/import/zip/commit', ...unsafe, zipParser, asyncRoute(asyn
 }));
 knowledgeRouter.post('/export', ...unsafe, validateBody(exportSchema), asyncRoute(async (req, res) => {
   const accountId = req.auth!.accountId;
-  const [articles, categoryRows] = await Promise.all([exportArticles(accountId, req.body), listCategories(accountId)]);
+  const [articles, categoryRows] = await Promise.all([exportArticles(accountId, req.body), listCategories(accountId, 501)]);
+  if (categoryRows.length > 500) throw new HttpError(413, 'KNOWLEDGE_EXPORT_CATEGORY_COUNT', 'The selected export has too many categories to package safely.');
   const fileCount = articles.length + articles.reduce((sum, article) => sum + article.attachments.length, 0);
   if (fileCount > 500) throw new HttpError(413, 'KNOWLEDGE_EXPORT_FILE_COUNT', 'The selected export exceeds the 500-file limit.');
   const expandedBytes = articles.reduce((sum, article) => sum + Buffer.byteLength(article.title + article.markdownBody, 'utf8') + article.attachments.reduce((attachmentSum, attachment) => attachmentSum + attachment.byteSize, 0), 0);
@@ -98,6 +99,12 @@ knowledgeRouter.post('/export', ...unsafe, validateBody(exportSchema), asyncRout
   const categoryMap = new Map(categoryRows.map((category) => [category.id, category]));
   const archive: Record<string, Uint8Array | string> = {};
   const used = new Set<string>();
+  let packagedBytes = 0;
+  const addFile = (filePath: string, contents: Uint8Array | string) => {
+    packagedBytes += typeof contents === 'string' ? Buffer.byteLength(contents, 'utf8') : contents.byteLength;
+    if (packagedBytes > MAX_EXPANDED_BYTES) throw new HttpError(413, 'KNOWLEDGE_EXPORT_SIZE', 'The selected export exceeds the 20 MB expanded-size limit.');
+    archive[filePath] = contents;
+  };
   for (const article of articles) {
     const categoryParts: string[] = [];
     let categoryId: string | null = article.categoryId;
@@ -118,10 +125,10 @@ knowledgeRouter.post('/export', ...unsafe, validateBody(exportSchema), asyncRout
       let archiveImagePath = imagePath; const imageBase = imagePath.replace(/\.(?:png|jpe?g|webp)$/i, ''); const imageExt = imagePath.match(/\.(?:png|jpe?g|webp)$/i)?.[0] ?? '';
       let imageSuffix = 2; while (Object.hasOwn(archive, archiveImagePath)) archiveImagePath = `${imageBase}-${imageSuffix++}${imageExt}`;
       markdown = replaceMarkdownImageReference(markdown, `/api/v1/knowledge/attachments/${attachment.id}`, archiveImagePath, attachment.originalName);
-      archive[archiveImagePath] = stored.bytes;
+      addFile(archiveImagePath, stored.bytes);
     }
     const frontmatter = `---\ntitle: ${JSON.stringify(article.title)}\ntags: [${article.tags.map(({ tag }) => JSON.stringify(tag.name)).join(', ')}]\n---\n\n`;
-    archive[path] = frontmatter + markdown;
+    addFile(path, frontmatter + markdown);
   }
   const zip = createPortableZip(archive);
   res.type('application/zip').set('Content-Disposition', 'attachment; filename=knowledge-export.zip').send(Buffer.from(zip));
